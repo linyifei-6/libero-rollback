@@ -47,6 +47,12 @@ resolve() {
       P_CFG="pi05_libero"
       P_EXTRA="--workspace /home/ubuntu/whj/work/third_party/cosmos-policy"
       P_WORKERS=1 ;;
+    himem)
+      P_PY="/home/ubuntu/whj/work/venvs/lightwam/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/himem_wam/himem-wam_libero.pt"
+      P_CFG="pi05_libero"
+      P_EXTRA="--workspace /home/ubuntu/whj/work/third_party/HiMem-WAM"
+      P_WORKERS=2 ;;
     openvla_oft)
       P_PY="/home/ubuntu/whj/work/venvs/openvla/bin/python"
       P_CKPT="/home/ubuntu/whj/work/ckpt/openvla_oft"
