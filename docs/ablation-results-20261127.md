@@ -12,8 +12,8 @@
 | **VLA-JEPA** | vlajepa venv，3 worker | ✅ 8 × 6 |
 | **Xiaomi-Robotics-0** | smolvla venv，3 worker | ✅ 8 × 6 |
 | **HiMem-WAM** | lightwam venv，2 worker | ✅ 8 × 6 |
-| **MolmoAct2** | cx + `pylibs/sim312` + `lerobot070`，2 worker | 🟡 运行中 |
-| **DM0.5** | cx + `pylibs/sim312` + `opendm`，1 worker | ⏳ 排队 |
+| **MolmoAct2** | cx + `pylibs/sim312` + `lerobot070`，2 worker | ✅ 8 × 6（dynamic 4/8，候选集里最高） |
+| **DM0.5** | cx + `pylibs/sim312` + `opendm`，1 worker | 🟡 运行中 |
 | **SmolVLA** | smolvla venv，4 worker | ⚠️ 完成，但 base 只有 1/4，多数 case 不触发 → 不可解释 |
 | **OpenVLA-OFT** | openvla-oft-env，2 worker，按 suite 分 4 次 | ✅ 10 case × 6（goal 3 / object 3 / spatial 2 / l10 2） |
 | **Cosmos-Policy** | cosmos venv | ❌ 阻塞：需要 `nvidia/Cosmos-Predict2-2B-Video2World/tokenizer/tokenizer.pth`，本机无缓存且 DNS/代理均不可用 |
@@ -29,14 +29,16 @@
 | Xiaomi-0 | 1/8 | 4/4 | **8/8** | 3/8 | 2/8 | 3/8 |
 | OpenVLA-OFT（合计） | 3/10 | 4/4 | **8/10** | 3/10 | 2/10 | 2/10 |
 | HiMem-WAM | 1/8 | 4/4 | **7/8** | 3/8 | 2/8 | 1/8 |
+| MolmoAct2 | 4/8 | 4/4 | **8/8** | 1/8 | 3/8 | 4/8 |
 | SmolVLA | 0/8 | 1/4 | 3/8 | 0/8 | 0/8 | 0/8 |
 
 OpenVLA 分 suite：goal dyn 3/3、static 2/3；object dyn 0/3、static 3/3；spatial dyn 0/2、static 1/2；l10 dyn 0/2、static 2/2。
 
 ## 3. 结论
 
-1. **H1（注入后的物体/关节构型本身不可解）被排除**，适用于 pi05 / VLA-JEPA / Xiaomi / OpenVLA：
-   static 8/8（OpenVLA 8/10）。同一批 dynamic 失败的 case，从 t=0 干净起步几乎都能完成。
+1. **H1（注入后的物体/关节构型本身不可解）被排除**，适用于 pi05 / VLA-JEPA / Xiaomi /
+   OpenVLA / HiMem-WAM / MolmoAct2：static 7–8/8（OpenVLA 8/10、HiMem 7/8）。
+   同一批 dynamic 失败的 case，从 t=0 干净起步几乎都能完成。
 2. **失败定位在“注入后的机器人状态”**：dynamic 失败的 case，cold 基本也失败
    （pi05 3/8、VLA-JEPA 3/8、Xiaomi 2/8、OpenVLA 2/10）。物体摆好、只换机器人状态，
    新 episode 仍然做不完。
@@ -53,6 +55,8 @@ OpenVLA 分 suite：goal dyn 3/3、static 2/3；object dyn 0/3、static 3/3；sp
   pi05 5/8 vs 3/8，Xiaomi 3/8 vs 1/8，VLA-JEPA 3/8 vs 1/8，OpenVLA 2/10 vs 3/10。
 - 因此 **R-warm 不能当作 dynamic 的忠实回放**；最可能缺的是 adapter 内部 history /
   action-chunk 语义。cold 的语义（新策略实例、无历史）不受影响。
+- **例外：MolmoAct2 的 warm 与 dynamic 逐 case 8/8 一致**——说明 R-warm 的恢复逻辑本身
+  是对的，差异来自各 adapter 的内部状态；后续可按模型逐个标注 warm 是否可信。
 - 有 2 个 case 上 warm 成功而 dynamic 失败，说明 dynamic 的失败对**注入前的动作序列**
   敏感——这本身是“历史依赖”的证据，但需要在补齐 adapter 状态后才能定量。
 
