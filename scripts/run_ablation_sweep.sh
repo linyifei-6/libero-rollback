@@ -29,7 +29,7 @@ resolve() {
       P_CFG="pi05_libero"; P_EXTRA=""; P_WORKERS=4 ;;
     vlajepa)
       P_PY="/home/ubuntu/whj/work/venvs/vlajepa/bin/python"
-      P_CKPT="/home/ubuntu/whj/work/ckpt/vlajepa/LIBERO"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/vlajepa/LIBERO/checkpoints/VLA-JEPA-LIBERO.pt"
       P_CFG="pi05_libero"
       P_EXTRA="--workspace /home/ubuntu/whj/work/third_party/VLA-JEPA"
       P_WORKERS=3 ;;
