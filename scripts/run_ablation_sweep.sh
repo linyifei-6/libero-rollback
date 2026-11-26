@@ -55,6 +55,13 @@ resolve() {
       P_EXTRA="--workspace /home/ubuntu/whj/work/third_party/HiMem-WAM"
       P_PYPATH=""
       P_WORKERS=2 ;;
+    fastwam)
+      P_PY="/home/ubuntu/miniconda3/envs/cx/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/fastwam-eval"
+      P_CFG="pi05_libero"
+      P_EXTRA=""
+      P_PYPATH="/home/ubuntu/whj/work/pylibs/sim312:/home/ubuntu/whj/work/pylibs/lr070deps312:/home/ubuntu/whj/work/pylibs/lerobot070"
+      P_WORKERS=1 ;;
     dm05)
       P_PY="/home/ubuntu/miniconda3/envs/cx/bin/python"
       P_CKPT="/home/ubuntu/whj/work/ckpt/dm05"
