@@ -11,10 +11,14 @@
 | **pi05** | openpi venv，2 worker | ✅ 8 case × 6 条件，确定性（`XLA_FLAGS=--xla_gpu_deterministic_ops`） |
 | **VLA-JEPA** | vlajepa venv，3 worker | ✅ 8 × 6 |
 | **Xiaomi-Robotics-0** | smolvla venv，3 worker | ✅ 8 × 6 |
+| **HiMem-WAM** | lightwam venv，2 worker | ✅ 8 × 6 |
+| **MolmoAct2** | cx + `pylibs/sim312` + `lerobot070`，2 worker | 🟡 运行中 |
+| **DM0.5** | cx + `pylibs/sim312` + `opendm`，1 worker | ⏳ 排队 |
 | **SmolVLA** | smolvla venv，4 worker | ⚠️ 完成，但 base 只有 1/4，多数 case 不触发 → 不可解释 |
 | **OpenVLA-OFT** | openvla-oft-env，2 worker，按 suite 分 4 次 | ✅ 10 case × 6（goal 3 / object 3 / spatial 2 / l10 2） |
 | **Cosmos-Policy** | cosmos venv | ❌ 阻塞：需要 `nvidia/Cosmos-Predict2-2B-Video2World/tokenizer/tokenizer.pth`，本机无缓存且 DNS/代理均不可用 |
-| dm05 / himem / fastwam / dit4dit / molmoact2 / groot | cx conda env | ❌ 阻塞：`cx` 无 `mujoco/robosuite`，无法起仿真（历史 manifest 所在的 env 不可复现） |
+| **MolmoAct2 / DM0.5** | cx + `pylibs/sim312` + (`lerobot070` / `opendm`) | ✅ 已跑通探测，本轮末段启动 |
+| dm05 / dit4dit / groot | cx conda env | 旧 manifest 的 `cx` 单独无 mujoco；需按 `pylibs/sim312` + 依赖 bundle 组合。dit4dit 还需要带 `Cosmos2_5_PredictBasePipeline` 的 diffusers（仅 `lr070deps312` 有，加载 >5 分钟），暂缓 |
 
 ## 2. 结果（成功数 / 有效 case 数）
 
@@ -24,6 +28,7 @@
 | VLA-JEPA | 1/8 | 4/4 | **8/8** | 3/8 | 3/8 | 3/8 |
 | Xiaomi-0 | 1/8 | 4/4 | **8/8** | 3/8 | 2/8 | 3/8 |
 | OpenVLA-OFT（合计） | 3/10 | 4/4 | **8/10** | 3/10 | 2/10 | 2/10 |
+| HiMem-WAM | 1/8 | 4/4 | **7/8** | 3/8 | 2/8 | 1/8 |
 | SmolVLA | 0/8 | 1/4 | 3/8 | 0/8 | 0/8 | 0/8 |
 
 OpenVLA 分 suite：goal dyn 3/3、static 2/3；object dyn 0/3、static 3/3；spatial dyn 0/2、static 1/2；l10 dyn 0/2、static 2/2。
