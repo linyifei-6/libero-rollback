@@ -11,8 +11,12 @@ set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PY="${PY:-/home/ubuntu/whj/work/venvs/openpi/.venv/bin/python}"
+POLICY="${POLICY:-pi05}"
+POLICY_PY="${POLICY_PY:-$PY}"
+POLICY_CKPT="${POLICY_CKPT:-${PI05_CHECKPOINT:-/home/ubuntu/whj/work/ckpt/pi05_libero}}"
+POLICY_CONFIG="${POLICY_CONFIG:-pi05_libero}"
+POLICY_EXTRA="${POLICY_EXTRA:-}"
 LIBERO_HOME="${LIBERO_HOME:-/home/ubuntu/whj/work/assets/LIBERO}"
-CHECKPOINT="${PI05_CHECKPOINT:-/home/ubuntu/whj/work/ckpt/pi05_libero}"
 GPU="${GPU:-5}"
 MAX_PARALLEL="${MAX_PARALLEL:-4}"
 MEM_FRACTION="${MEM_FRACTION:-0.40}"
@@ -58,9 +62,8 @@ export PYTHONPATH="$REPO_ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
 mkdir -p "$ROOT/logs"
 
 COMMON=(
-  --policy pi05
-  --checkpoint "$CHECKPOINT"
-  --config-name pi05_libero
+  --policy "$POLICY"
+  --checkpoint "$POLICY_CKPT"
   --libero-home "$LIBERO_HOME"
   --video
   --max-steps 600
@@ -69,6 +72,13 @@ COMMON=(
   --init-row "$INIT_ROW"
   --no-resume
 )
+if [[ -n "$POLICY_CONFIG" ]]; then
+  COMMON+=(--config-name "$POLICY_CONFIG")
+fi
+if [[ -n "$POLICY_EXTRA" ]]; then
+  read -r -a _extra <<< "$POLICY_EXTRA"
+  COMMON+=("${_extra[@]}")
+fi
 
 PIDS=()
 
@@ -110,7 +120,7 @@ nvidia-smi --query-gpu=index,memory.used,memory.total --format=csv,noheader | se
 echo "=== stage 1: dump post-injection state ==="
 for case_id in "${CASES[@]}"; do
   launch "dump-$case_id" \
-    "$PY" "$REPO_ROOT/scripts/run_b_matrix.py" "${COMMON[@]}" \
+    "$POLICY_PY" "$REPO_ROOT/scripts/run_b_matrix.py" "${COMMON[@]}" \
     --case-ids "$case_id" --dump-state \
     --output "$ROOT/dyn/$case_id"
 done
@@ -130,30 +140,36 @@ echo "=== build static targets ==="
   "$ROOT/dyn-all" --output "$ROOT/static-targets.json"
 
 # ---------------------------------------------------------------- stage 2
-echo "=== stage 2: base / static / arm / cold ==="
+echo "=== stage 2: base / static / arm / cold / warm ==="
 launch base \
-  "$PY" "$REPO_ROOT/scripts/run_b_matrix.py" "${COMMON[@]}" \
+  "$POLICY_PY" "$REPO_ROOT/scripts/run_b_matrix.py" "${COMMON[@]}" \
   --case-ids "${C0_CASES[@]}" \
   --output "$ROOT/base"
 
 launch static \
-  "$PY" "$REPO_ROOT/scripts/run_b_matrix.py" "${COMMON[@]}" \
+  "$POLICY_PY" "$REPO_ROOT/scripts/run_b_matrix.py" "${COMMON[@]}" \
   --case-ids "${CASES[@]}" \
   --static-init --static-targets "$ROOT/static-targets.json" \
   --settle-after-injection 10 \
   --output "$ROOT/static"
 
 launch arm \
-  "$PY" "$REPO_ROOT/scripts/run_b_matrix.py" "${COMMON[@]}" \
+  "$POLICY_PY" "$REPO_ROOT/scripts/run_b_matrix.py" "${COMMON[@]}" \
   --case-ids "${CASES[@]}" \
   --replay-state "$ROOT/dyn-all" --replay-mode arm \
   --output "$ROOT/arm"
 
 launch cold \
-  "$PY" "$REPO_ROOT/scripts/run_b_matrix.py" "${COMMON[@]}" \
+  "$POLICY_PY" "$REPO_ROOT/scripts/run_b_matrix.py" "${COMMON[@]}" \
   --case-ids "${CASES[@]}" \
   --replay-state "$ROOT/dyn-all" --replay-mode cold \
   --output "$ROOT/cold"
+
+launch warm \
+  "$POLICY_PY" "$REPO_ROOT/scripts/run_b_matrix.py" "${COMMON[@]}" \
+  --case-ids "${CASES[@]}" \
+  --replay-state "$ROOT/dyn-all" --replay-mode warm \
+  --output "$ROOT/warm"
 
 wait
 echo "=== stage 2 done $(date -Is) ==="
@@ -165,6 +181,7 @@ echo "=== stage 2 done $(date -Is) ==="
   --condition static="$ROOT/static" \
   --condition arm="$ROOT/arm" \
   --condition cold="$ROOT/cold" \
+  --condition warm="$ROOT/warm" \
   --seed "$SEED" \
   --output "$ROOT/report/index.html"
 

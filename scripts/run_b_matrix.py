@@ -37,6 +37,8 @@ SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from libero_rollback.policies import POLICY_NAMES  # noqa: E402  (after sys.path)
+
 DEFAULT_MATRIX = REPO_ROOT / "dataset" / "matrices" / "libero-rollback" / "completion-rollback.csv"
 RULE = "-" * 78
 
@@ -95,9 +97,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--replay-mode",
-        choices=("cold", "arm"),
+        choices=("cold", "arm", "warm"),
         default="cold",
-        help="cold = full simulator state; arm = only the robot joints",
+        help=(
+            "cold = full simulator state, fresh policy; arm = only the robot "
+            "joints; warm = full state + original controller goal and RNG stream"
+        ),
     )
     parser.add_argument("--max-tasks", type=int, default=0)
     parser.add_argument("--max-cases", type=int, default=0)
@@ -139,7 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--video-fps", type=int, default=20)
     parser.add_argument(
         "--policy",
-        choices=("pi05", "smolvla", "openvla_oft", "none"),
+        choices=POLICY_NAMES,
         default="pi05",
         help="frozen policy adapter; 'none' runs zero actions with no model loaded",
     )

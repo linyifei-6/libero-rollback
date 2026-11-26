@@ -434,6 +434,127 @@ def _reset_controllers(env) -> None:
             continue
 
 
+def _capture_controllers(env) -> dict[str, Any]:
+    """Snapshot the OSC goal of every robot (needed for R-warm)."""
+
+    import numpy as np
+
+    positions: list[Any] = []
+    orientations: list[Any] = []
+    for robot in getattr(env, "robots", ()):
+        controller = getattr(robot, "controller", None)
+        if controller is None:
+            continue
+        positions.append(np.asarray(controller.goal_pos, dtype=np.float64))
+        orientations.append(np.asarray(controller.goal_ori, dtype=np.float64))
+    return {
+        "controller_goal_pos": (
+            np.stack(positions) if positions else np.empty((0, 3), dtype=np.float64)
+        ),
+        "controller_goal_ori": (
+            np.stack(orientations)
+            if orientations
+            else np.empty((0, 3, 3), dtype=np.float64)
+        ),
+    }
+
+
+def _restore_controllers(env, replay: Mapping[str, Any]) -> None:
+    """Restore the OSC goals captured at injection (after ``reset_goal``)."""
+
+    import numpy as np
+
+    positions = np.asarray(replay.get("controller_goal_pos", []), dtype=np.float64)
+    orientations = np.asarray(replay.get("controller_goal_ori", []), dtype=np.float64)
+    for index, robot in enumerate(getattr(env, "robots", ())):
+        controller = getattr(robot, "controller", None)
+        if controller is None:
+            continue
+        if index < len(positions):
+            controller.goal_pos = positions[index].copy()
+        if index < len(orientations):
+            controller.goal_ori = orientations[index].copy()
+
+
+def _capture_rng(policy) -> dict[str, Any]:
+    """Snapshot every RNG the policy can touch (torch / numpy / JAX key)."""
+
+    import numpy as np
+
+    payload: dict[str, Any] = {}
+    try:
+        import torch
+
+        payload["rng_torch"] = torch.get_rng_state().numpy().astype(np.uint8)
+        if torch.cuda.is_available():
+            states = torch.cuda.get_rng_state_all()
+            if states:
+                payload["rng_cuda"] = states[0].numpy().astype(np.uint8)
+    except Exception:  # noqa: BLE001 - RNG capture is best effort
+        pass
+    state = np.random.get_state()
+    payload["rng_numpy_keys"] = np.asarray(state[1], dtype=np.uint32)
+    payload["rng_numpy_pos"] = np.int64(state[2])
+    payload["rng_numpy_has_gauss"] = np.int64(state[3])
+    payload["rng_numpy_cached"] = np.float64(state[4])
+    inner = getattr(policy, "policy", None)
+    key = getattr(inner, "_rng", None)
+    if key is not None:
+        try:
+            import jax
+
+            payload["rng_jax"] = np.asarray(jax.random.key_data(key), dtype=np.uint32)
+        except Exception:  # noqa: BLE001
+            pass
+    return payload
+
+
+def _restore_rng(replay: Mapping[str, Any], policy) -> None:
+    """Restore the RNG states captured at injection (R-warm only)."""
+
+    import numpy as np
+
+    try:
+        import torch
+
+        if replay.get("rng_torch") is not None:
+            torch.set_rng_state(
+                torch.from_numpy(np.asarray(replay["rng_torch"], dtype=np.uint8))
+            )
+        cuda_state = replay.get("rng_cuda")
+        if (
+            cuda_state is not None
+            and np.asarray(cuda_state).size
+            and torch.cuda.is_available()
+        ):
+            torch.cuda.set_rng_state(
+                torch.from_numpy(np.asarray(cuda_state, dtype=np.uint8))
+            )
+    except Exception:  # noqa: BLE001
+        pass
+    keys = np.asarray(replay.get("rng_numpy_keys", []), dtype=np.uint32)
+    if keys.size:
+        np.random.set_state(
+            (
+                "MT19937",
+                keys,
+                int(replay.get("rng_numpy_pos", 0)),
+                int(replay.get("rng_numpy_has_gauss", 0)),
+                float(replay.get("rng_numpy_cached", 0.0)),
+            )
+        )
+    jax_data = np.asarray(replay.get("rng_jax", []), dtype=np.uint32)
+    inner = getattr(policy, "policy", None)
+    if jax_data.size and inner is not None:
+        try:
+            import jax
+            import jax.numpy as jnp
+
+            inner._rng = jax.random.wrap_key_data(jnp.asarray(jax_data))
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def _apply_replay_full(env, replay: Mapping[str, Any]):
     """Start the episode from the exact post-injection simulator state."""
 
@@ -494,6 +615,7 @@ def _dump_injection_state(
     step: int,
     injection: Mapping[str, Any],
     obs: Mapping[str, Any],
+    policy=None,
 ) -> str:
     """Persist everything needed to replay this injection.
 
@@ -515,6 +637,9 @@ def _dump_injection_state(
     robot_qvel = [float(sim.data.qvel[int(model.jnt_dofadr[joint])]) for joint in robot_ids]
 
     npz_path = state_dir / "injection.npz"
+    extra = {**_capture_controllers(env)}
+    if policy is not None:
+        extra.update(_capture_rng(policy))
     np.savez_compressed(
         npz_path,
         sim_state=np.asarray(env.get_sim_state(), dtype=np.float64),
@@ -526,6 +651,7 @@ def _dump_injection_state(
         eef_pos=np.asarray(obs.get("robot0_eef_pos", ()), dtype=np.float64),
         eef_quat=np.asarray(obs.get("robot0_eef_quat", ()), dtype=np.float64),
         gripper_qpos=np.asarray(obs.get("robot0_gripper_qpos", ()), dtype=np.float64),
+        **extra,
     )
 
     # ``static_target`` mirrors the ``--static-targets`` schema: free bodies get
@@ -708,6 +834,10 @@ def run_case(
             # Full-state replay: the dumped state already is an in-progress
             # episode, so do not settle from the official init row.
             obs = _apply_replay_full(env, replay)
+            if config.replay_mode == "warm":
+                # R-warm keeps the controller goal the policy had at injection
+                # (cold re-anchors it to the current pose instead).
+                _restore_controllers(env, replay)
         else:
             obs = env.set_init_state(init_row)
             if not isinstance(obs, Mapping):
@@ -775,7 +905,12 @@ def run_case(
             }
 
         if policy is not None:
-            _reset_policy(policy, config.seed)
+            if replay is not None and config.replay_mode == "warm":
+                # R-warm: continue the original sampler stream instead of
+                # reseeding it like a fresh episode.
+                _restore_rng(replay, policy)
+            else:
+                _reset_policy(policy, config.seed)
         if config.video:
             from .runtime.video import AnnotatedVideoRecorder
 
@@ -1009,7 +1144,7 @@ def run_case(
                     post_truths.append(list(revoked_truth))
                 if config.dump_state:
                     summary["state_dump"] = _dump_injection_state(
-                        env, injector, case, config, episode_dir, steps, injection, obs
+                        env, injector, case, config, episode_dir, steps, injection, obs, policy
                     )
                 emit(
                     {
