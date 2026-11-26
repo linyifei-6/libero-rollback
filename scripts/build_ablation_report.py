@@ -58,6 +58,12 @@ def cell(summary: dict | None, base: Path, label: str) -> str:
     term = summary.get("termination") or summary.get("status") or ""
     video = relative(summary.get("_video"), base)
     link = f'<a href="{html.escape(video)}">video</a>' if video else ""
+    player = (
+        f'<video controls preload="none" width="300" '
+        f'src="{html.escape(video)}"></video>'
+        if video
+        else ""
+    )
     stop = summary.get("stop_reason")
     injected = summary.get("injection_step")
     meta = []
@@ -68,7 +74,8 @@ def cell(summary: dict | None, base: Path, label: str) -> str:
     return (
         f'<td>{badge}<div class="small">{html.escape(label)}: '
         f'{html.escape(str(steps))} steps · {html.escape(str(term))}</div>'
-        f'<div class="small">{html.escape(", ".join(meta))}</div>{link}</td>'
+        f'<div class="small">{html.escape(", ".join(meta))}</div>{link}'
+        f'<div>{player}</div></td>'
     )
 
 
