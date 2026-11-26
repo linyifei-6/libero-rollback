@@ -22,6 +22,7 @@ STATUS="$ROOT_BASE/status.tsv"
 
 resolve() {
   local model="$1"
+  P_PYPATH=""
   case "$model" in
     pi05)
       P_PY="/home/ubuntu/whj/work/venvs/openpi/.venv/bin/python"
@@ -52,6 +53,21 @@ resolve() {
       P_CKPT="/home/ubuntu/whj/work/ckpt/himem_wam/himem-wam_libero.pt"
       P_CFG="pi05_libero"
       P_EXTRA="--workspace /home/ubuntu/whj/work/third_party/HiMem-WAM"
+      P_PYPATH=""
+      P_WORKERS=2 ;;
+    dm05)
+      P_PY="/home/ubuntu/miniconda3/envs/cx/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/dm05"
+      P_CFG="pi05_libero"
+      P_EXTRA=""
+      P_PYPATH="/home/ubuntu/whj/work/pylibs/sim312:/home/ubuntu/whj/work/pylibs/opendm:/home/ubuntu/whj/work/pylibs/opendm_tf553:/home/ubuntu/whj/work/third_party/opendm"
+      P_WORKERS=1 ;;
+    molmoact2)
+      P_PY="/home/ubuntu/miniconda3/envs/cx/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/molmoact2-eval"
+      P_CFG="pi05_libero"
+      P_EXTRA=""
+      P_PYPATH="/home/ubuntu/whj/work/pylibs/sim312:/home/ubuntu/whj/work/pylibs/lr070deps312:/home/ubuntu/whj/work/pylibs/lerobot070"
       P_WORKERS=2 ;;
     openvla_oft)
       P_PY="/home/ubuntu/whj/work/venvs/openvla/bin/python"
@@ -96,6 +112,7 @@ for model in $MODELS; do
   POLICY_CKPT="$P_CKPT" \
   POLICY_CONFIG="$P_CFG" \
   POLICY_EXTRA="$P_EXTRA" \
+  PYTHONPATH="$P_PYPATH" \
   CASES_OVERRIDE="$CASES" \
   C0_CASES_OVERRIDE="$C0S" \
   PY="/home/ubuntu/whj/work/venvs/openpi/.venv/bin/python" \
