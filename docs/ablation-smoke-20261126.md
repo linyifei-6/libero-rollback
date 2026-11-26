@@ -61,7 +61,23 @@
    OSC 的 goal 仍停在 init；不重置会在第一步把机械臂拉回起点，导致 arm/cold 假失败。
    第一版冒烟（23:34）就是被这个 bug 污染的，已作废。
 
-## 5. 下一步
+## 5. R-warm 冒烟（2026-11-27 01:27）
+
+运行目录 `experiments/runs/rwarm-20261127-012734/`，2 个 case（goal L0 成功型、object L0 失败型）。
+
+| case | dynamic | R-warm | 判定一致 |
+|---|---|---|---|
+| b-goal-t000-g-l0 | 成功（注入后 63 步） | 成功（73 步） | ✅ |
+| b-object-t000-g-l0 | 失败（600 步窗口） | 失败（600 步） | ✅ |
+
+- 2/2 判定复现；**不是逐步位精确**（73 vs 63），说明回放的状态/采样恢复还有细微偏差，
+  但作为"管线保真度自检"已经可用。
+- R-warm 恢复的内容：`sim_state` + `ctrl` + `qacc_warmstart` + OSC `goal_pos/goal_ori`
+  + torch/cuda/numpy RNG + JAX `_rng`（pi05）；且**不调用** `reset_episode`。
+- 若逐步精确是硬要求，下一步需要在 dump 时记录每次 `infer` 的输入/输出并比对第一段
+  chunk；当前结论不受影响（cold 只看判定，不看步数）。
+
+## 6. 下一步
 
 - 实现 **R-warm**（恢复 action chunk + 历史 + RNG），作为回放保真度自检：
   它应复现 dynamic 的判定。

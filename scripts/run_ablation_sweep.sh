@@ -61,8 +61,21 @@ resolve() {
 echo "=== ablation sweep $(date -Is) ==="
 echo "root=$ROOT_BASE gpu=$GPU models=$MODELS"
 
+wait_gpu() {
+  # Chain safely after an earlier pipeline that is still using the same card.
+  while pgrep -f 'scripts/run_b_matrix[.]py' >/dev/null 2>&1; do sleep 20; done
+  while :; do
+    used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | sed -n "$((GPU + 1))p")
+    [[ -z "$used" || "$used" -lt 4000 ]] && break
+    sleep 20
+  done
+}
+
 for model in $MODELS; do
   resolve "$model" || continue
+  if [[ "${WAIT_FOR_GPU:-1}" == "1" ]]; then
+    wait_gpu
+  fi
   root="$ROOT_BASE/$model"
   echo "[sweep] $model start $(date -Is) workers=$P_WORKERS"
   printf '%s\trunning\t%s\t\t%s\n' "$model" "$(date -Is)" "$root" >> "$STATUS"
