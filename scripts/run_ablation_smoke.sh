@@ -14,26 +14,38 @@ PY="${PY:-/home/ubuntu/whj/work/venvs/openpi/.venv/bin/python}"
 LIBERO_HOME="${LIBERO_HOME:-/home/ubuntu/whj/work/assets/LIBERO}"
 CHECKPOINT="${PI05_CHECKPOINT:-/home/ubuntu/whj/work/ckpt/pi05_libero}"
 GPU="${GPU:-5}"
-MAX_PARALLEL="${MAX_PARALLEL:-3}"
+MAX_PARALLEL="${MAX_PARALLEL:-4}"
 MEM_FRACTION="${MEM_FRACTION:-0.40}"
 ROOT="${ROOT:-$REPO_ROOT/experiments/runs/ablation-smoke-$(date +%Y%m%d-%H%M%S)}"
 SEED="${SEED:-0}"
 INIT_ROW="${INIT_ROW:-0}"
 
-CASES=(
+DEFAULT_CASES=(
   b-goal-t000-g-l0
   b-object-t000-g-l0
   b-spatial-t000-g-l0
   b-l10-t000-s1-l0
   b-l10-t000-s2-l0
 )
-C0_CASES=(
+DEFAULT_C0_CASES=(
   b-goal-t000-c0
   b-object-t000-c0
   b-spatial-t000-c0
   b-l10-t000-c0
 )
 
+if [[ -n "${CASES_OVERRIDE:-}" ]]; then
+  IFS=' ' read -r -a CASES <<< "$CASES_OVERRIDE"
+else
+  CASES=("${DEFAULT_CASES[@]}")
+fi
+if [[ -n "${C0_CASES_OVERRIDE:-}" ]]; then
+  IFS=' ' read -r -a C0_CASES <<< "$C0_CASES_OVERRIDE"
+else
+  C0_CASES=("${DEFAULT_C0_CASES[@]}")
+fi
+
+export CUDA_DEVICE_ORDER="${CUDA_DEVICE_ORDER:-PCI_BUS_ID}"
 export CUDA_VISIBLE_DEVICES="$GPU"
 export MUJOCO_GL="${MUJOCO_GL:-egl}"
 # pi05's XLA BFC pool is sized from *currently available* memory, so a second

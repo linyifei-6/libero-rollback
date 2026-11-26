@@ -24,6 +24,7 @@ from pathlib import Path
 
 def load_run(root: Path, seed: int) -> dict[str, dict]:
     episodes: dict[str, dict] = {}
+    by_task: dict[tuple, dict] = {}
     for path in sorted(root.rglob(f"seed-{seed}/summary.json")):
         summary = json.loads(path.read_text(encoding="utf-8"))
         case_id = summary.get("case_id") or path.parent.parent.name
@@ -31,16 +32,16 @@ def load_run(root: Path, seed: int) -> dict[str, dict]:
         summary["_dir"] = str(path.parent)
         summary["_video"] = str(video) if video.is_file() else None
         episodes[case_id] = summary
-    return episodes
+        by_task[(summary.get("suite"), summary.get("task_idx"))] = summary
+    return {"cases": episodes, "by_task": by_task}
 
 
 def relative(path: str | None, base: Path) -> str | None:
     if not path:
         return None
-    try:
-        return Path(path).resolve().relative_to(base).as_posix()
-    except ValueError:
-        return Path(path).as_posix()
+    import os
+
+    return Path(os.path.relpath(Path(path).resolve(), base)).as_posix()
 
 
 def cell(summary: dict | None, base: Path, label: str) -> str:
@@ -91,19 +92,44 @@ def main() -> int:
         root = Path(directory).expanduser().resolve()
         conditions.append((name, load_run(root, args.seed)))
 
-    all_cases = sorted({case for _, run in conditions for case in run})
+    all_cases = sorted(
+        {
+            case
+            for name, run in conditions
+            if name != "base"
+            for case in run["cases"]
+        }
+    )
     base = args.output.resolve().parent
 
     rows = []
     for case_id in all_cases:
-        cells = "".join(
-            cell(run.get(case_id), base, name) for name, run in conditions
+        meta = next(
+            (
+                run["cases"][case_id]
+                for _, run in conditions
+                if case_id in run["cases"]
+            ),
+            {},
         )
+        task_key = (meta.get("suite"), meta.get("task_idx"))
+        cells = []
+        for name, run in conditions:
+            summary = run["cases"].get(case_id)
+            if summary is None:
+                # The base condition is one C0 run per task; pair it by task.
+                summary = run["by_task"].get(task_key)
+            cells.append(cell(summary, base, name))
         rows.append(
-            f"<tr><th class='case'>{html.escape(case_id)}</th>{cells}</tr>"
+            f"<tr><th class='case'>{html.escape(case_id)}</th>{''.join(cells)}</tr>"
         )
 
     header = "".join(f"<th>{html.escape(name)}</th>" for name, _ in conditions)
+    totals = " · ".join(
+        f"{name}: {sum(1 for s in run['cases'].values() if s.get('success') is True)}"
+        f"/{len(run['cases'])}"
+        for name, run in conditions
+    )
     doc = f"""<!doctype html>
 <html lang="zh"><head><meta charset="utf-8">
 <title>{html.escape(args.title)}</title>
@@ -125,9 +151,10 @@ th.case {{ width: 260px; font-family: ui-monospace, monospace; font-size: 12px; 
 a {{ color: #2563eb; }}
 </style></head><body>
 <h1>{html.escape(args.title)}</h1>
-<p class="note">seed={args.seed} · cases={len(all_cases)} · conditions:
-{html.escape(", ".join(name for name, _ in conditions))}。
-每个条件是同一 case 的一次独立 episode；视频为本机相对路径。</p>
+<p class="note">seed={args.seed} · cases={len(all_cases)} · 成功数：{html.escape(totals)}。<br>
+每个条件是同一 case 的一次独立 episode；dynamic 是主表口径，base 是同一任务的 C0，
+static 只在 t=0 施加注入后的物体位姿，arm 只把机械臂放到注入时刻的关节构型，
+cold 从注入后的完整 sim state 冷启动。视频为本机相对路径。</p>
 <table><thead><tr><th class="case">case</th>{header}</tr></thead>
 <tbody>{''.join(rows)}</tbody></table>
 </body></html>

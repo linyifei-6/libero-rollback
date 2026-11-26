@@ -141,6 +141,8 @@
 | action-chunk 队列被清空 | 这是 cold 的**定义**，必须在论文协议里写明 |
 | 部分策略有隐状态（历史 buffer / latent） | cold 条件下按"无历史"处理，并在 limitation 说明 |
 | `set_init_state` 不做 `check_success` 重置 | 注入态通常已成功一次；replay 的 success 以 `all(goal)` 为准，不看 `done` |
+| 单卡多进程时 pi05 的 XLA BFC 池按“当前可用显存”分配 | 第二个进程池会显著变小并在加载时 OOM；用 `XLA_PYTHON_CLIENT_ALLOCATOR=platform`（实测每进程约 7 GB），单张 80GB 卡可跑 4 个 pi05 worker |
+| CUDA 默认按 `FASTEST_FIRST` 排序，`CUDA_VISIBLE_DEVICES=5` 不一定对应 `nvidia-smi` 的 index 5 | 必须同时设 `CUDA_DEVICE_ORDER=PCI_BUS_ID`，否则会静默跑到别的卡上 |
 
 ---
 

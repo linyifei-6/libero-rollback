@@ -415,6 +415,25 @@ def _load_replay_state(config: RunConfig, case: BCase) -> dict[str, Any] | None:
     return payload
 
 
+def _reset_controllers(env) -> None:
+    """Re-anchor every robot controller's goal to the current end-effector pose.
+
+    ``set_init_state`` / a manual qpos write moves the arm but leaves the OSC
+    controller's goal at the *previous* setpoint (the init pose).  Without this,
+    the first command would yank the arm back to init, which would silently
+    invalidate both replay conditions.
+    """
+
+    for robot in getattr(env, "robots", ()):
+        controller = getattr(robot, "controller", None)
+        if controller is None:
+            continue
+        try:
+            controller.reset_goal()
+        except NotImplementedError:  # pragma: no cover - controller without reset
+            continue
+
+
 def _apply_replay_full(env, replay: Mapping[str, Any]):
     """Start the episode from the exact post-injection simulator state."""
 
@@ -435,6 +454,8 @@ def _apply_replay_full(env, replay: Mapping[str, Any]):
     if warmstart is not None:
         values = np.asarray(warmstart, dtype=np.float64)
         sim.data.qacc_warmstart[: values.size] = values
+    sim.forward()
+    _reset_controllers(env)
     sim.forward()
     return env.regenerate_obs_from_state(env.get_sim_state())
 
@@ -457,6 +478,8 @@ def _apply_replay_arm(env, replay: Mapping[str, Any]):
         sim.data.qpos[int(model.jnt_qposadr[joint])] = float(value)
         sim.data.qvel[int(model.jnt_dofadr[joint])] = 0.0
         applied += 1
+    sim.forward()
+    _reset_controllers(env)
     sim.forward()
     obs = env.regenerate_obs_from_state(env.get_sim_state())
     return obs, applied
