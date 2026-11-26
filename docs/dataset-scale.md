@@ -144,7 +144,8 @@ rollback case 另跑 base。
 三点必须写进论文：
 
 1. **单位不同**：MAX 的 8,000 是配对（每对 2 次 rollout），我们是单 episode；按 rollout 算
-   3,300（Standard×I=3 的 1,866 + base 复用）约是 MAX 的 1/5、MAX-Lite 的 2 倍。
+   Standard×I=3 的 1,866 约等于 MAX-Lite 的 1,600，约为 MAX（16,000 rollout）的 **1/9**。
+   单条更贵（注入 + 600 步修复窗口），且多测了 C 的时机维度。
 2. **配对结构不同**：MAX 是 reset 时扰动，base/dynamic 都从 t=0 跑，配对有意义；
    我们的 B 是完成后注入，base 是前置条件——这也是为什么我们要单独做 Static 消融。
 3. **Plus 的 10,030 / PRO 的 160 是扰动定义数**，不是每模型 trial 数，不能与 episode 直接比。

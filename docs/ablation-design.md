@@ -29,7 +29,7 @@
 | **Dynamic** | reset → all_done | init | init | 中途 | B rollback（已有，复用） |
 | **Static-obj** | reset | init | 注入后 | 无 | `--static-init`（已实现） |
 | **Replay-arm** | reset | 注入时 | init | 无 | 新增 `--replay-mode arm` |
-| **Static-both** | reset | 注入时 | 注入后 | 无 | 新增（static + arm 组合） |
+| **Static-both** | reset | 注入时 | 注入后 | 无 | 待实现（static + arm 组合） |
 | **Replay-full** | 注入态 | 注入时 | 注入时 | 无 | 新增 `--replay-mode cold` |
 
 辅助条件（管线自检，不进主结论）：
