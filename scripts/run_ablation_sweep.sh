@@ -30,7 +30,9 @@ resolve() {
     vlajepa)
       P_PY="/home/ubuntu/whj/work/venvs/vlajepa/bin/python"
       P_CKPT="/home/ubuntu/whj/work/ckpt/vlajepa/LIBERO"
-      P_CFG="pi05_libero"; P_EXTRA=""; P_WORKERS=3 ;;
+      P_CFG="pi05_libero"
+      P_EXTRA="--workspace /home/ubuntu/whj/work/third_party/VLA-JEPA"
+      P_WORKERS=3 ;;
     smolvla)
       P_PY="/home/ubuntu/whj/work/venvs/smolvla/bin/python"
       P_CKPT="/home/ubuntu/whj/work/ckpt/smolvla-eval"
