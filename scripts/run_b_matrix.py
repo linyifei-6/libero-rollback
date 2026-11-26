@@ -78,6 +78,27 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="JSON case_id -> exact target state captured from rollback",
     )
+    parser.add_argument(
+        "--dump-state",
+        action="store_true",
+        help="write the post-injection simulator state (state/injection.npz) for replay",
+    )
+    parser.add_argument(
+        "--replay-state",
+        type=Path,
+        default=None,
+        help=(
+            "start every episode from a dumped state instead of the init row; "
+            "accepts <case_id>.npz or a run directory containing "
+            "<suite>/<case_id>/seed-<seed>/state/injection.npz"
+        ),
+    )
+    parser.add_argument(
+        "--replay-mode",
+        choices=("cold", "arm"),
+        default="cold",
+        help="cold = full simulator state; arm = only the robot joints",
+    )
     parser.add_argument("--max-tasks", type=int, default=0)
     parser.add_argument("--max-cases", type=int, default=0)
     parser.add_argument("--shard-index", type=int, default=0)
@@ -104,6 +125,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=False,
         help=("stop a non-C0 episode at the first confirmed recovery; "
               "default keeps the full repair window"),
+    )
+    parser.add_argument(
+        "--stop-on-success-after-injection",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help=("protocol v2 default: stop as soon as the goal is true again after "
+              "injection; use --no-stop-on-success-after-injection for the old "
+              "full-window behaviour"),
     )
     parser.add_argument("--recovery-confirm-steps", type=int, default=1)
     parser.add_argument("--video", action=argparse.BooleanOptionalAction, default=True)
@@ -153,6 +182,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     from libero_rollback.matrices import load_b_matrix
+    from libero_rollback.policies import native_replan
     from libero_rollback.runner import (
         RunConfig,
         build_plan,
@@ -200,6 +230,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         settle_after_injection=int(args.settle_after_injection),
         static_init=bool(args.static_init),
         static_targets=str(args.static_targets) if args.static_targets else None,
+        dump_state=bool(args.dump_state),
+        replay_state=str(args.replay_state) if args.replay_state else None,
+        replay_mode=str(args.replay_mode),
+        stop_on_success=bool(args.stop_on_success_after_injection),
         stop_on_recovery=bool(args.stop_on_recovery),
         recovery_confirm_steps=int(args.recovery_confirm_steps),
         video=bool(args.video),
