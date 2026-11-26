@@ -14,7 +14,7 @@
 | **HiMem-WAM** | lightwam venv，2 worker | ✅ 8 × 6 |
 | **MolmoAct2** | cx + `pylibs/sim312` + `lerobot070`，2 worker | ✅ 8 × 6（dynamic 4/8，候选集里最高） |
 | **DM0.5** | cx + `pylibs/sim312` + `opendm`，1 worker | ✅ 8 × 6 |
-| **FastWAM** | cx + `pylibs/sim312` + `lerobot070`，1 worker（单进程 ~34 GB） | 🟡 运行中 |
+| **FastWAM** | cx + `pylibs/sim312` + `lerobot070`，1 worker（单进程 ~34 GB） | ⚠️ 跑通但太慢：~3.5 分钟/episode，44 条需 >2 小时；完成 4 条 dyn 后停止 |
 | **SmolVLA** | smolvla venv，4 worker | ⚠️ 完成，但 base 只有 1/4，多数 case 不触发 → 不可解释 |
 | **OpenVLA-OFT** | openvla-oft-env，2 worker，按 suite 分 4 次 | ✅ 10 case × 6（goal 3 / object 3 / spatial 2 / l10 2） |
 | **Cosmos-Policy** | cosmos venv | ❌ 阻塞：需要 `nvidia/Cosmos-Predict2-2B-Video2World/tokenizer/tokenizer.pth`，本机无缓存且 DNS/代理均不可用 |
@@ -37,6 +37,15 @@
 OpenVLA 分 suite：goal dyn 3/3、static 2/3；object dyn 0/3、static 3/3；spatial dyn 0/2、static 1/2；l10 dyn 0/2、static 2/2。
 
 ## 3. 结论
+
+**总览（8 个模型家族 / 11 组，静态消融一致）：**
+
+| 指标 | 范围 |
+|---|---|
+| static（t=0 施加注入位姿） | **7/8 – 8/8**（OpenVLA 8/10、HiMem 7/8；SmolVLA 3/8） |
+| dynamic（主表口径） | **0 – 4/8**（MolmoAct2 最高 4/8；SmolVLA 0/8） |
+| cold（注入状态冷启动） | **2 – 3/8**（OpenVLA 2/10、HiMem 2/8） |
+| arm（仅机械臂构型） | **1 – 3/8** |
 
 1. **H1（注入后的物体/关节构型本身不可解）被排除**，适用于 pi05 / VLA-JEPA / Xiaomi /
    OpenVLA / HiMem-WAM / MolmoAct2 / DM0.5：static 7–8/8（OpenVLA 8/10、HiMem 7/8）。
