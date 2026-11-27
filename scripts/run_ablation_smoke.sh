@@ -57,6 +57,9 @@ export MUJOCO_GL="${MUJOCO_GL:-egl}"
 # platform allocator allocates on demand and lets two workers share GPU 5.
 export XLA_PYTHON_CLIENT_ALLOCATOR="${XLA_PYTHON_CLIENT_ALLOCATOR:-platform}"
 export XLA_PYTHON_CLIENT_MEM_FRACTION="$MEM_FRACTION"
+# albumentations (used by some adapters) tries to fetch version info at import;
+# with DNS down it retries for minutes and stalls model loading.
+export NO_ALBUMENTATIONS_UPDATE="${NO_ALBUMENTATIONS_UPDATE:-1}"
 # JAX GPU reductions are not bit-deterministic by default; without this a
 # dynamic episode does not reproduce itself across processes (and R-warm can
 # never match it).  Ignored by torch-only models.
