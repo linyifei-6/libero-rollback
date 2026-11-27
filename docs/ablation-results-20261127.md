@@ -19,7 +19,7 @@
 | **FastWAM** | cx + `pylibs/sim312` + `lerobot070`，1 worker（单进程 ~34 GB，~3.5 min/episode） | ✅ 8 × 6（约 2 小时） |
 | **SmolVLA** | smolvla venv，4 worker | ⚠️ 完成，但 base 只有 1/4，多数 case 不触发 → 不可解释 |
 | **OpenVLA-OFT** | openvla-oft-env，2 worker，按 suite 分 4 次 | ✅ 10 case × 6（goal 3 / object 3 / spatial 2 / l10 2） |
-| **dit4dit** | cx + `pylibs/sim312` + `lr070deps312` + `DiT4DiT` | 🟡 探测中（需 `Cosmos2_5_PredictBasePipeline`，加载慢） |
+| **dit4dit** | cx + `pylibs/sim312` + `lr070deps312` + `DiT4DiT`，2 worker | ✅ 8 × 6（加载 ~10 min/进程，单条 ~1 min） |
 
 ## 2. 结果（成功数 / 有效 case 数）
 
@@ -35,13 +35,14 @@
 | Cosmos-Policy | 1/8 | 4/4 | **8/8** | 1/8 | 1/8 | 1/8 |
 | GR00T N1.7（4 suite 合计） | 2/10 | 4/4 | **8/10** | 3/10 | 4/10 | 5/10 |
 | FastWAM | 2/8 | 3/4 | **7/8** | 0/8 | 1/8 | 1/8 |
+| dit4dit | 1/8 | 4/4 | **8/8** | 3/8 | 3/8 | 3/8 |
 | SmolVLA | 0/8 | 1/4 | 3/8 | 0/8 | 0/8 | 0/8 |
 
 OpenVLA 分 suite：goal dyn 3/3、static 2/3；object dyn 0/3、static 3/3；spatial dyn 0/2、static 1/2；l10 dyn 0/2、static 2/2。
 
 ## 3. 结论
 
-**总览（8 个模型家族 / 11 组，静态消融一致）：**
+**总览（12 个模型家族 / 18 组，静态消融一致）：**
 
 | 指标 | 范围 |
 |---|---|
@@ -51,8 +52,8 @@ OpenVLA 分 suite：goal dyn 3/3、static 2/3；object dyn 0/3、static 3/3；sp
 | arm（仅机械臂构型） | **1 – 3/8** |
 
 1. **H1（注入后的物体/关节构型本身不可解）被排除**，适用于 pi05 / VLA-JEPA / Xiaomi /
-   OpenVLA / HiMem-WAM / MolmoAct2 / DM0.5 / Cosmos / GR00T / FastWAM：static 7–8/8 或 8/10。
-   同一批 dynamic 失败的 case，从 t=0 干净起步几乎都能完成。
+   OpenVLA / HiMem-WAM / MolmoAct2 / DM0.5 / Cosmos / GR00T / FastWAM / dit4dit：
+   static 7–8/8 或 8/10。同一批 dynamic 失败的 case，从 t=0 干净起步几乎都能完成。
 2. **失败定位在“注入后的机器人状态”**：dynamic 失败的 case，cold 基本也失败
    （pi05 3/8、VLA-JEPA 3/8、Xiaomi 2/8、OpenVLA 2/10）。物体摆好、只换机器人状态，
    新 episode 仍然做不完。
@@ -92,4 +93,4 @@ python scripts/build_sweep_report.py --root <model-root> ... --output <out>/inde
 - 每个模型只有 8–10 个 case、1 个 init、1 个 seed；只能证明机制可测，不能做模型排名。
 - `static` 对 L0/关节目标等价于 base（物体回到 init），真正的物体消融只在 L1/L2 上有效。
 - OpenVLA 按 suite 拆分，不同 suite 的 case 数不同；合计时按 case 加权。
-- Cosmos 与 cx-env 系列模型缺资产/环境，本轮未测。
+- Cosmos / dit4dit / GR00T / FastWAM 已在本轮补齐（Cosmos 离线 VAE+T5 alias；dit4dit 用 lr070deps312 的 diffusers）；Light-WAM、vla_jepa_lerobot 等未纳入本轮。
