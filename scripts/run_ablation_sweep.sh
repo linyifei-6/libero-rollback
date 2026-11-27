@@ -43,6 +43,13 @@ resolve() {
       P_PY="/home/ubuntu/whj/work/venvs/smolvla/bin/python"
       P_CKPT="/home/ubuntu/whj/work/ckpt/xiaomi_robotics_0"
       P_CFG="pi05_libero"; P_EXTRA=""; P_WORKERS=3 ;;
+    dit4dit)
+      P_PY="/home/ubuntu/miniconda3/envs/cx/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/dit4dit/dit4dit_libero"
+      P_CFG="pi05_libero"
+      P_EXTRA=""
+      P_PYPATH="/home/ubuntu/whj/work/pylibs/sim312:/home/ubuntu/whj/work/pylibs/lr070deps312:/home/ubuntu/whj/work/pylibs/dit4dit_vae035:/home/ubuntu/whj/work/third_party/DiT4DiT"
+      P_WORKERS=2 ;;
     cosmos)
       P_PY="/home/ubuntu/whj/work/third_party/cosmos-policy/.venv/bin/python"
       P_CKPT="/home/ubuntu/whj/work/ckpt/cosmos_policy/Cosmos-Policy-LIBERO-Predict2-2B.pt"
