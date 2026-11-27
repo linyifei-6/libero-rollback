@@ -48,7 +48,7 @@ resolve() {
       P_CKPT="/home/ubuntu/whj/work/ckpt/cosmos_policy/Cosmos-Policy-LIBERO-Predict2-2B.pt"
       P_CFG="pi05_libero"
       P_EXTRA="--workspace /home/ubuntu/whj/work/third_party/cosmos-policy"
-      P_ENV="COSMOS_VAE_PTH=/home/ubuntu/whj/work/ckpt/cosmos_policy/Wan2.1_VAE.pth HTTPS_PROXY=http://127.0.0.1:17894 HTTP_PROXY=http://127.0.0.1:17894"
+      P_ENV="COSMOS_VAE_PTH=/home/ubuntu/whj/work/ckpt/cosmos_policy/Wan2.1_VAE.pth COSMOS_T5_ALIAS=/home/ubuntu/whj/workspace/libero-rollback/experiments/matrices/cosmos_instruction_alias.json HTTPS_PROXY=http://127.0.0.1:17894 HTTP_PROXY=http://127.0.0.1:17894"
       P_WORKERS=1 ;;
     himem)
       P_PY="/home/ubuntu/whj/work/venvs/lightwam/bin/python"
