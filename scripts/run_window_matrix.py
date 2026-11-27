@@ -44,6 +44,8 @@ SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from libero_rollback.policies import POLICY_NAMES  # noqa: E402  (after sys.path)
+
 DEFAULT_MATRIX = (
     REPO_ROOT / "dataset" / "matrices" / "libero-rollback" / "in-execution-rollback.csv"
 )
@@ -166,7 +168,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--video-fps", type=int, default=20)
     parser.add_argument(
         "--policy",
-        choices=("pi05", "smolvla", "openvla_oft", "none"),
+        choices=POLICY_NAMES,
         default="pi05",
         help="frozen policy adapter; 'none' runs zero actions with no model loaded",
     )
