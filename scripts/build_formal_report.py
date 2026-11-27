@@ -48,20 +48,42 @@ def load_episodes(init_dir: Path) -> dict[str, dict]:
     return episodes
 
 
+def is_mixed_case(row: dict) -> bool:
+    """Revoked set is not a subset of the goal (pre / t030 mixed 'both').
+
+    Those cases can be success=True while recovered=False; they are excluded
+    from the strict slice and reported as a separate count.
+    """
+
+    target = str(row.get("target", ""))
+    case_id = str(row.get("case_id", ""))
+    if target == "pre":
+        return True
+    return target == "both" and case_id.startswith("b-goal-t030-")
+
+
 def summarise(episodes: dict[str, dict]) -> dict:
     n = len(episodes)
     trigger = sum(1 for row in episodes.values() if row.get("trigger_reached") is True)
     valid = [row for row in episodes.values() if row.get("case_valid") is True]
     rollback = [row for row in valid if str(row.get("level", "")).upper() != "C0"]
+    mixed = [row for row in rollback if is_mixed_case(row)]
+    strict = [row for row in rollback if not is_mixed_case(row)]
     recovered = sum(1 for row in rollback if row.get("recovered") is True)
     succeeded = sum(1 for row in rollback if row.get("success") is True)
+    recovered_strict = sum(1 for row in strict if row.get("recovered") is True)
+    succeeded_strict = sum(1 for row in strict if row.get("success") is True)
     return {
         "n": n,
         "trigger": trigger,
         "valid": len(valid),
         "rollback": len(rollback),
+        "mixed": len(mixed),
+        "strict": len(strict),
         "recovered": recovered,
         "succeeded": succeeded,
+        "recovered_strict": recovered_strict,
+        "succeeded_strict": succeeded_strict,
     }
 
 
@@ -90,6 +112,12 @@ def main() -> int:
                     continue
                 rec_p, rec_lo, rec_hi = wilson(stats["recovered"], stats["rollback"])
                 suc_p, suc_lo, suc_hi = wilson(stats["succeeded"], stats["rollback"])
+                rec_s, rec_s_lo, rec_s_hi = wilson(
+                    stats["recovered_strict"], stats["strict"]
+                )
+                suc_s, suc_s_lo, suc_s_hi = wilson(
+                    stats["succeeded_strict"], stats["strict"]
+                )
                 trig_p, _, _ = wilson(stats["trigger"], stats["n"])
                 rows.append(
                     {
@@ -104,6 +132,12 @@ def main() -> int:
                         "success": suc_p,
                         "success_lo": suc_lo,
                         "success_hi": suc_hi,
+                        "recovery_strict": rec_s,
+                        "recovery_strict_lo": rec_s_lo,
+                        "recovery_strict_hi": rec_s_hi,
+                        "success_strict": suc_s,
+                        "success_strict_lo": suc_s_lo,
+                        "success_strict_hi": suc_s_hi,
                     }
                 )
 
@@ -125,8 +159,12 @@ def main() -> int:
             f"<td>{pct(row['trigger_rate'])}</td>"
             f"<td>{row['valid']}</td>"
             f"<td>{row['rollback']}</td>"
+            f"<td>{row['mixed']}</td>"
+            f"<td>{row['strict']}</td>"
             f"<td>{pct(row['recovery'])} [{pct(row['recovery_lo'])}, {pct(row['recovery_hi'])}]</td>"
             f"<td>{pct(row['success'])} [{pct(row['success_lo'])}, {pct(row['success_hi'])}]</td>"
+            f"<td>{pct(row['recovery_strict'])} [{pct(row['recovery_strict_lo'])}, {pct(row['recovery_strict_hi'])}]</td>"
+            f"<td>{pct(row['success_strict'])} [{pct(row['success_strict_lo'])}, {pct(row['success_strict_hi'])}]</td>"
             "</tr>"
         )
 
@@ -141,8 +179,11 @@ th{{background:#f0f3f7;text-align:left}} td{{text-align:right}}
 <p>root: {html.escape(str(root))}｜recovery/success 的分母是 valid 且 level≠C0 的 rollback case；
 trigger 的分母是全部 episode。区间为 Wilson 95%。</p>
 <table><thead><tr><th>model</th><th>phase</th><th>init</th><th>n</th><th>trigger</th>
-<th>valid</th><th>rollback</th><th>recovery [95%]</th><th>success [95%]</th></tr></thead>
+<th>valid</th><th>rollback</th><th>mixed</th><th>strict</th>
+<th>recovery(all)</th><th>success(all)</th><th>recovery(strict)</th><th>success(strict)</th>
+</tr></thead>
 <tbody>{''.join(body)}</tbody></table>
+<p>mixed = 撤销集合不包含于 goal 的 case（pre 4 + t030 both 7），strict 为剔除后的 431 条口径。</p>
 <p>CSV: {html.escape(str(csv_path))}</p>
 </body></html>
 """
