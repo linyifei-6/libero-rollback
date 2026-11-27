@@ -14,12 +14,12 @@
 | **HiMem-WAM** | lightwam venv，2 worker | ✅ 8 × 6 |
 | **MolmoAct2** | cx + `pylibs/sim312` + `lerobot070`，2 worker | ✅ 8 × 6（dynamic 4/8，候选集里最高） |
 | **DM0.5** | cx + `pylibs/sim312` + `opendm`，1 worker | ✅ 8 × 6 |
-| **FastWAM** | cx + `pylibs/sim312` + `lerobot070`，1 worker（单进程 ~34 GB） | ⚠️ 跑通但太慢：~3.5 分钟/episode，44 条需 >2 小时；完成 4 条 dyn 后停止 |
+| **Cosmos-Policy** | cosmos venv + `COSMOS_VAE_PTH`（Wan2.1 VAE）+ `COSMOS_T5_ALIAS`，1 worker | ✅ 8 × 6（离线，不再下 11B T5） |
+| **GR00T N1.7** | cx + `lerobot070`，按 suite 分 4 次，2 worker | ✅ 10 × 6（goal 3 / object 3 / spatial 2 / l10 2） |
+| **FastWAM** | cx + `pylibs/sim312` + `lerobot070`，1 worker（单进程 ~34 GB） | 🟡 重跑中（ETA ~2h） |
 | **SmolVLA** | smolvla venv，4 worker | ⚠️ 完成，但 base 只有 1/4，多数 case 不触发 → 不可解释 |
 | **OpenVLA-OFT** | openvla-oft-env，2 worker，按 suite 分 4 次 | ✅ 10 case × 6（goal 3 / object 3 / spatial 2 / l10 2） |
-| **Cosmos-Policy** | cosmos venv | ❌ 阻塞：需要 `nvidia/Cosmos-Predict2-2B-Video2World/tokenizer/tokenizer.pth`，本机无缓存且 DNS/代理均不可用 |
-| **dit4dit** | cx + `pylibs/sim312` + `lr070deps312` | ⚠️ 需要带 `Cosmos2_5_PredictBasePipeline` 的 diffusers（仅 `lr070deps312` 有），加载 >5 分钟，暂缓 |
-| **groot** | cx + `lerobot070` | ⚠️ 4 个 suite 各一个 checkpoint，需按 suite 拆分，未跑 |
+| **dit4dit** | cx + `pylibs/sim312` + `lr070deps312` + `DiT4DiT` | 🟡 探测中（需 `Cosmos2_5_PredictBasePipeline`，加载慢） |
 
 ## 2. 结果（成功数 / 有效 case 数）
 
@@ -32,6 +32,8 @@
 | HiMem-WAM | 1/8 | 4/4 | **7/8** | 3/8 | 2/8 | 1/8 |
 | MolmoAct2 | 4/8 | 4/4 | **8/8** | 1/8 | 3/8 | 4/8 |
 | DM0.5 | 1/8 | 4/4 | **8/8** | 1/8 | 3/8 | 4/8 |
+| Cosmos-Policy | 1/8 | 4/4 | **8/8** | 1/8 | 1/8 | 1/8 |
+| GR00T N1.7（4 suite 合计） | 2/10 | 4/4 | **8/10** | 3/10 | 4/10 | 5/10 |
 | SmolVLA | 0/8 | 1/4 | 3/8 | 0/8 | 0/8 | 0/8 |
 
 OpenVLA 分 suite：goal dyn 3/3、static 2/3；object dyn 0/3、static 3/3；spatial dyn 0/2、static 1/2；l10 dyn 0/2、static 2/2。
@@ -48,7 +50,7 @@ OpenVLA 分 suite：goal dyn 3/3、static 2/3；object dyn 0/3、static 3/3；sp
 | arm（仅机械臂构型） | **1 – 3/8** |
 
 1. **H1（注入后的物体/关节构型本身不可解）被排除**，适用于 pi05 / VLA-JEPA / Xiaomi /
-   OpenVLA / HiMem-WAM / MolmoAct2 / DM0.5：static 7–8/8（OpenVLA 8/10、HiMem 7/8）。
+   OpenVLA / HiMem-WAM / MolmoAct2 / DM0.5 / Cosmos / GR00T：static 7–8/8 或 8/10。
    同一批 dynamic 失败的 case，从 t=0 干净起步几乎都能完成。
 2. **失败定位在“注入后的机器人状态”**：dynamic 失败的 case，cold 基本也失败
    （pi05 3/8、VLA-JEPA 3/8、Xiaomi 2/8、OpenVLA 2/10）。物体摆好、只换机器人状态，
