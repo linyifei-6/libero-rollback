@@ -67,6 +67,14 @@ def summarise(episodes: dict[str, dict]) -> dict:
     trigger = sum(1 for row in episodes.values() if row.get("trigger_reached") is True)
     valid = [row for row in episodes.values() if row.get("case_valid") is True]
     rollback = [row for row in valid if str(row.get("level", "")).upper() != "C0"]
+    # C0 baseline must NOT be filtered by case_valid: a C0 that never solves the
+    # task has case_valid=False, and filtering would turn the baseline into a
+    # conditional "given it triggered" rate (biased to 100%).
+    c0 = [
+        row
+        for row in episodes.values()
+        if str(row.get("level", "")).upper() == "C0"
+    ]
     mixed = [row for row in rollback if is_mixed_case(row)]
     strict = [row for row in rollback if not is_mixed_case(row)]
     recovered = sum(1 for row in rollback if row.get("recovered") is True)
@@ -78,6 +86,8 @@ def summarise(episodes: dict[str, dict]) -> dict:
         "trigger": trigger,
         "valid": len(valid),
         "rollback": len(rollback),
+        "c0": len(c0),
+        "c0_success": sum(1 for row in c0 if row.get("success") is True),
         "mixed": len(mixed),
         "strict": len(strict),
         "recovered": recovered,
@@ -119,6 +129,7 @@ def main() -> int:
                     stats["succeeded_strict"], stats["strict"]
                 )
                 trig_p, _, _ = wilson(stats["trigger"], stats["n"])
+                c0_p, c0_lo, c0_hi = wilson(stats["c0_success"], stats["c0"])
                 rows.append(
                     {
                         "model": model_dir.name,
@@ -126,6 +137,10 @@ def main() -> int:
                         "init": init,
                         **stats,
                         "trigger_rate": trig_p,
+                        "c0_rate": c0_p,
+                        "c0_rate_lo": c0_lo,
+                        "c0_rate_hi": c0_hi,
+                        "delta_vs_c0_pp": 100.0 * (rec_s - c0_p),
                         "recovery": rec_p,
                         "recovery_lo": rec_lo,
                         "recovery_hi": rec_hi,
@@ -161,10 +176,13 @@ def main() -> int:
             f"<td>{row['rollback']}</td>"
             f"<td>{row['mixed']}</td>"
             f"<td>{row['strict']}</td>"
+            f"<td>{row['c0']}</td>"
+            f"<td>{pct(row['c0_rate'])} [{pct(row['c0_rate_lo'])}, {pct(row['c0_rate_hi'])}]</td>"
             f"<td>{pct(row['recovery'])} [{pct(row['recovery_lo'])}, {pct(row['recovery_hi'])}]</td>"
             f"<td>{pct(row['success'])} [{pct(row['success_lo'])}, {pct(row['success_hi'])}]</td>"
             f"<td>{pct(row['recovery_strict'])} [{pct(row['recovery_strict_lo'])}, {pct(row['recovery_strict_hi'])}]</td>"
             f"<td>{pct(row['success_strict'])} [{pct(row['success_strict_lo'])}, {pct(row['success_strict_hi'])}]</td>"
+            f"<td>{row['delta_vs_c0_pp']:+.1f}</td>"
             "</tr>"
         )
 
@@ -180,10 +198,13 @@ th{{background:#f0f3f7;text-align:left}} td{{text-align:right}}
 trigger 的分母是全部 episode。区间为 Wilson 95%。</p>
 <table><thead><tr><th>model</th><th>phase</th><th>init</th><th>n</th><th>trigger</th>
 <th>valid</th><th>rollback</th><th>mixed</th><th>strict</th>
+<th>C0 n</th><th>C0 success</th>
 <th>recovery(all)</th><th>success(all)</th><th>recovery(strict)</th><th>success(strict)</th>
+<th>Δ vs C0 (pp)</th>
 </tr></thead>
 <tbody>{''.join(body)}</tbody></table>
-<p>mixed = 撤销集合不包含于 goal 的 case（pre 4 + t030 both 7），strict 为剔除后的 431 条口径。</p>
+<p>mixed = 撤销集合不包含于 goal 的 case（pre 4 + t030 both 7），strict 为剔除后的 431 条口径。
+C0 = 同一 B 矩阵内的 no-op 对照（每任务 1 条），是 recovery 的基线；Δ = recovery(strict) − C0 success。</p>
 <p>CSV: {html.escape(str(csv_path))}</p>
 </body></html>
 """
