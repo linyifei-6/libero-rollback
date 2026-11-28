@@ -50,9 +50,18 @@
 | C recovery | 21.7% | 16.2% | 23.9% | **20.6%** | 3.97 pp |
 | C success | 21.1% | 14.5% | 20.6% | 18.7% | 3.70 pp |
 
-结论：**B 的结果对 init 稳定（pi05 ±0.6 pp、VLA-JEPA ±1.3 pp、MolmoAct2 ±2.8 pp、DM0.5 ±1.6 pp）；C 的 init 方差更大（pi05 ±2.6 pp、VLA-JEPA ±1.6 pp、MolmoAct2 ±6.3 pp、DM0.5 ±4.0 pp）**。论文主表里 C 必须报三 init 的区间，不能只报单 init。
+### OpenVLA-OFT
 
-### 四模型横向对比（三 init 均值）
+| 阶段 | init0 | init1 | init2 | 均值 | 标准差 |
+|---|---:|---:|---:|---:|---:|
+| B recovery | 8.9% | 10.1% | 8.0% | **8.9%** | 1.18 pp |
+| B success | 8.9% | 10.1% | 8.0% | 8.9% | 1.18 pp |
+| C recovery | 2.2% | 5.6% | 3.8% | **3.9%** | 1.70 pp |
+| C success | 0.6% | 5.6% | 3.8% | 3.3% | 2.57 pp |
+
+结论：**B 的结果对 init 稳定（pi05 ±0.6 pp、VLA-JEPA ±1.3 pp、MolmoAct2 ±2.8 pp、DM0.5 ±1.6 pp、OpenVLA ±1.2 pp）；C 的 init 方差更大（pi05 ±2.6 pp、VLA-JEPA ±1.6 pp、MolmoAct2 ±6.3 pp、DM0.5 ±4.0 pp、OpenVLA ±1.7 pp）**。论文主表里 C 必须报三 init 的区间，不能只报单 init。
+
+### 五模型横向对比（三 init 均值）
 
 | 模型 | B recovery | C recovery | C success |
 |---|---:|---:|---:|
@@ -60,8 +69,7 @@
 | pi05 | 27.9% ± 0.6 | **32.6% ± 2.6** | **30.6% ± 2.8** |
 | MolmoAct2 | 27.8% ± 2.8 | 24.7% ± 6.3 | 23.3% ± 5.3 |
 | VLA-JEPA | 15.6% ± 1.3 | 21.3% ± 1.6 | 15.8% ± 5.0 |
-
-B 套件 DM0.5 最强（33.9%）；C 套件 pi05 最强（32.6%）。两者是不同的能力形态，主表应分别报告。
+| OpenVLA-OFT | 8.9% ± 1.2 | 3.9% ± 1.7 | 3.3% ± 2.6 |
 
 ### C0 baseline（B 套件 no-op 对照，40 条/init）
 
@@ -78,12 +86,11 @@ B 套件 DM0.5 最强（33.9%）；C 套件 pi05 最强（32.6%）。两者是�
 
 注意：C0 的分母是 40 条全量 C0 尝试（含未触发/未完成），不是 valid 子集；如果按 `case_valid` 过滤会得到虚高的 100%。
 
-## 3. 进行中（截至 23:00）
+## 3. 进行中（截至 03:00）
 
 | 模型 | 已完成 | 关键读数（strict） |
 |---|---|---|
-| OpenVLA-OFT | init0/1 完整；init2 B 382/442 | B 8.9 / 10.1%；C 2.2 / 5.6%（init1） |
-| GR00T | init0 完整；init1 B 225/442 | B·init0 6.7%；C·init0 1.7% |
+| GR00T | init0、init1 完整；init2 B 9/442 | B·init0 6.7%；C·init0 1.7%；init1 待全量 |
 
 ## 4. 与 8-case 消融的一致性
 
