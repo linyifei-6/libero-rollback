@@ -32,16 +32,34 @@
 | C recovery | 20.0% | 23.1% | 20.8% | **21.3%** | 1.62 pp |
 | C success | 11.7% | 21.4% | 14.5% | 15.8% | 5.01 pp |
 
-结论：**B 的结果对 init 稳定（pi05 ±0.6 pp、VLA-JEPA ±1.3 pp）；C 的 init 方差更大（pi05 ±2.6 pp、VLA-JEPA success ±5.0 pp）**。论文主表里 C 必须报三 init 的区间，不能只报单 init。
+### MolmoAct2
 
-## 3. 进行中（截至 10:00）
+| 阶段 | init0 | init1 | init2 | 均值 | 标准差 |
+|---|---:|---:|---:|---:|---:|
+| B recovery | 28.9% | 29.8% | 24.5% | **27.8%** | 2.82 pp |
+| B success | 28.6% | 29.8% | 24.5% | 27.7% | 2.77 pp |
+| C recovery | 19.4% | 22.9% | 31.6% | **24.7%** | 6.29 pp |
+| C success | 19.4% | 21.1% | 29.4% | 23.3% | 5.31 pp |
+
+结论：**B 的结果对 init 稳定（pi05 ±0.6 pp、VLA-JEPA ±1.3 pp、MolmoAct2 ±2.8 pp）；C 的 init 方差更大（pi05 ±2.6 pp、VLA-JEPA ±1.6 pp、MolmoAct2 ±6.3 pp）**。论文主表里 C 必须报三 init 的区间，不能只报单 init。
+
+### 三模型横向对比（三 init 均值）
+
+| 模型 | B recovery | C recovery | C success |
+|---|---:|---:|---:|
+| MolmoAct2 | 27.8% ± 2.8 | **24.7% ± 6.3** | 23.3% ± 5.3 |
+| pi05 | 27.9% ± 0.6 | **32.6% ± 2.6** | 30.6% ± 2.8 |
+| VLA-JEPA | 15.6% ± 1.3 | 21.3% ± 1.6 | 15.8% ± 5.0 |
+
+B 套件 MolmoAct2 与 pi05 基本持平；C 套件 pi05 明显更强。
+
+## 3. 进行中（截至 18:00）
 
 | 模型 | 已完成 | 关键读数（strict） |
 |---|---|---|
-| MolmoAct2 | init0、init1 完整；init2 B 38/442 | B 28.9 / 29.8%；C 19.4 / 进行中 |
-| OpenVLA-OFT | init0 完整；init1 B 262/442 | B·init0 8.9%；C·init0 2.2% |
-| DM0.5 | init0 B 完成；C·init0 85/180 | **B·init0 34.1%**；C·init0 12.9%（部分） |
-| GR00T | init0 · B 50/442 | 09:16 在 GPU5 启动，部分值 9.1% 暂不引用 |
+| OpenVLA-OFT | init0/1 完整；init2 B 28/442 | B 8.9 / 10.1%；C 2.2 / 8.3%（init1） |
+| DM0.5 | init0/1 完整；init2 B 75/442 | B 34.1 / 32.2%；C 21.7 / 12.8%（init1 部分） |
+| GR00T | init0 · C 34/180 | B·init0 待全量 |
 
 ## 4. 与 8-case 消融的一致性
 
