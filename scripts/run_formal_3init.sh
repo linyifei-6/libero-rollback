@@ -42,7 +42,7 @@ resolve() {
       P_PY="/home/ubuntu/miniconda3/envs/cx/bin/python"
       P_CKPT="/home/ubuntu/whj/work/ckpt/molmoact2-eval"
       P_PYPATH="/home/ubuntu/whj/work/pylibs/sim312:/home/ubuntu/whj/work/pylibs/lr070deps312:/home/ubuntu/whj/work/pylibs/lerobot070"
-      P_WORKERS=3 ;;
+      P_WORKERS=2 ;;
     dm05)
       P_PY="/home/ubuntu/miniconda3/envs/cx/bin/python"
       P_CKPT="/home/ubuntu/whj/work/ckpt/dm05"
@@ -59,6 +59,33 @@ resolve() {
       P_PYPATH="/home/ubuntu/whj/work/pylibs/sim312:/home/ubuntu/whj/work/pylibs/lr070deps312:/home/ubuntu/whj/work/pylibs/lerobot070"
       P_ENV="NO_ALBUMENTATIONS_UPDATE=1"
       P_SUITES="goal object spatial l10"; P_WORKERS=2 ;;
+    smolvla)
+      P_PY="/home/ubuntu/whj/work/venvs/smolvla/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/smolvla-eval"; P_WORKERS=3 ;;
+    xiaomi)
+      P_PY="/home/ubuntu/whj/work/venvs/smolvla/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/xiaomi_robotics_0"; P_WORKERS=3 ;;
+    himem)
+      P_PY="/home/ubuntu/whj/work/venvs/lightwam/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/himem_wam/himem-wam_libero.pt"
+      P_EXTRA="--workspace /home/ubuntu/whj/work/third_party/HiMem-WAM"
+      P_ENV="NO_ALBUMENTATIONS_UPDATE=1"; P_WORKERS=2 ;;
+    cosmos)
+      P_PY="/home/ubuntu/whj/work/third_party/cosmos-policy/.venv/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/cosmos_policy/Cosmos-Policy-LIBERO-Predict2-2B.pt"
+      P_EXTRA="--workspace /home/ubuntu/whj/work/third_party/cosmos-policy"
+      P_ENV="COSMOS_VAE_PTH=/home/ubuntu/whj/work/ckpt/cosmos_policy/Wan2.1_VAE.pth COSMOS_T5_ALIAS=/home/ubuntu/whj/workspace/libero-rollback/experiments/matrices/cosmos_instruction_alias.json NO_ALBUMENTATIONS_UPDATE=1"
+      P_WORKERS=2 ;;
+    dit4dit)
+      P_PY="/home/ubuntu/miniconda3/envs/cx/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/dit4dit/dit4dit_libero"
+      P_PYPATH="/home/ubuntu/whj/work/pylibs/sim312:/home/ubuntu/whj/work/pylibs/lr070deps312:/home/ubuntu/whj/work/pylibs/dit4dit_vae035:/home/ubuntu/whj/work/third_party/DiT4DiT"
+      P_ENV="NO_ALBUMENTATIONS_UPDATE=1"; P_WORKERS=2 ;;
+    fastwam)
+      P_PY="/home/ubuntu/miniconda3/envs/cx/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/fastwam-eval"
+      P_PYPATH="/home/ubuntu/whj/work/pylibs/sim312:/home/ubuntu/whj/work/pylibs/lr070deps312:/home/ubuntu/whj/work/pylibs/lerobot070"
+      P_ENV="NO_ALBUMENTATIONS_UPDATE=1"; P_WORKERS=1 ;;
     *) echo "[formal] unknown model $model" >&2; return 1 ;;
   esac
   return 0
