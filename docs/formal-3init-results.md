@@ -162,7 +162,18 @@ python scripts/build_formal_report.py --root <root> --output experiments/runs/fo
 
 结论：B 稳定（±1.0 pp）、C 不稳（±2.3 pp）；B 12.5% 低于 DM0.5/pi05/MolmoAct2，C 2.6% 接近 OpenVLA/GR00T。
 
-### 进行中（截至 19:00）
+
+### dit4dit（已完成三 init）
+
+| 阶段 | init0 | init1 | init2 | 均值 | 标准差 |
+|---|---:|---:|---:|---:|---:|
+| B recovery | 10.7% | 9.8% | 8.3% | **9.6%** | 1.20 pp |
+| C recovery | 11.0% | 2.2% | 3.9% | **5.7%** | **4.60 pp** |
+| C0 baseline | 97.5% | 97.5% | 95.0% | **96.7%** | — |
+
+结论：B 稳定（±1.2 pp），但 **C 的 init 方差是全部模型里最大的（±4.6 pp）**；且 init0 上 C > B（11.0% vs 10.7%）。
+
+### 进行中（截至 03:00）
 
 | 模型 | 进度 | 备注 |
 |---|---|---|
