@@ -145,3 +145,29 @@ python scripts/build_formal_report.py --root <root> --output experiments/runs/fo
 - C 套件 recovery > success 是设计使然（恢复被撤销关系 ≠ 完成剩余子目标），两者必须分开报。
 - 正式主表关闭视频以保吞吐；视频审核需用相同参数重跑（B/C 均可复现）。
 - OpenVLA、GR00T 按 suite 拆分运行，跨 suite 合并不是单次评测。
+
+## 8. 第二批三 init（其他模型，进行中）
+
+根目录：`experiments/formal-3init-2-20261129-130623`，2026-11-29 13:06 启动。
+
+### xiaomi-0（已完成三 init）
+
+| 阶段 | init0 | init1 | init2 | 均值 | 标准差 |
+|---|---:|---:|---:|---:|---:|
+| B recovery | 13.3% | 12.7% | 11.3% | **12.5%** | 1.04 pp |
+| B success | 13.3% | 12.7% | 11.3% | 12.5% | 1.04 pp |
+| C recovery | 5.1% | 0.6% | 2.2% | **2.6%** | 2.30 pp |
+| C success | 4.0% | 0.6% | 0.0% | 1.5% | 2.15 pp |
+| C0 baseline | 92.5% | 95.0% | 97.5% | **95.0%** | — |
+
+结论：B 稳定（±1.0 pp）、C 不稳（±2.3 pp）；B 12.5% 低于 DM0.5/pi05/MolmoAct2，C 2.6% 接近 OpenVLA/GR00T。
+
+### 进行中（截至 19:00）
+
+| 模型 | 进度 | 备注 |
+|---|---|---|
+| cosmos | B·init0 40/442 | 18:41 接力启动 |
+| dit4dit | init0 完成；init1 B 269/442 | B·init0 10.7%，C·init0 13.0% |
+| fastwam | init0 · C 78/180 | B·init0 约 9%，C0 仅 ~77% |
+| himem | 排队 | dit4dit 之后 |
+| smolvla | watcher 等待 | xiaomi/cosmos/dit4dit/himem 完成后自动启动 |
