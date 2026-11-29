@@ -177,8 +177,7 @@ python scripts/build_formal_report.py --root <root> --output experiments/runs/fo
 
 | 模型 | 进度 | 备注 |
 |---|---|---|
-| cosmos | B·init0 40/442 | 18:41 接力启动 |
-| dit4dit | init0 完成；init1 B 269/442 | B·init0 10.7%，C·init0 13.0% |
-| fastwam | init0 · C 78/180 | B·init0 约 9%，C0 仅 ~77% |
-| himem | 排队 | dit4dit 之后 |
+| cosmos | init0 完成；init1 · B 106/442 | B·init0 ~10.8% |
+| fastwam | init1 · C 54/180 | B·init0 9.0%（C0 77.5%）、C·init0 8.0% |
+| himem | B·init0 41/442 | 02:22 启动 |
 | smolvla | watcher 等待 | xiaomi/cosmos/dit4dit/himem 完成后自动启动 |
