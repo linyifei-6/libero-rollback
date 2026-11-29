@@ -21,24 +21,24 @@
 
 ## 1. 六个条件
 
-所有条件共用 `(case, init_row, seed)`，以 case 为 block；base/dynamic 复用主表数据。
+所有条件共用 `(case, init_row, seed)`，以 case 为 block；base/rollback 复用主表数据。
 
 | 条件 | 起点 | 起始 arm | 起始 object | 注入 | 状态 |
 |---|---|---|---|---|---|
 | **Base** | reset | init | init | 无 | C0（已有，复用） |
-| **Dynamic** | reset → all_done | init | init | 中途 | B rollback（已有，复用） |
-| **Static-obj** | reset | init | 注入后 | 无 | `--static-init`（已实现） |
-| **Replay-arm** | reset | 注入时 | init | 无 | 新增 `--replay-mode arm` |
-| **Static-both** | reset | 注入时 | 注入后 | 无 | 待实现（static + arm 组合） |
-| **Replay-full** | 注入态 | 注入时 | 注入时 | 无 | 新增 `--replay-mode cold` |
+| **Rollback** | reset → all_done | init | init | 中途 | B rollback（已有，复用） |
+| **Move (object)** | reset | init | 注入后 | 无 | `--static-init`（已实现） |
+| **Arm** | reset | 注入时 | init | 无 | `--replay-mode arm` |
+| **Move + Arm** | reset | 注入时 | 注入后 | 无 | 待实现（move + arm 组合） |
+| **Replay (cold)** | 注入态 | 注入时 | 注入时 | 无 | `--replay-mode cold` |
 
 辅助条件（管线自检，不进主结论）：
 
 | 条件 | 含义 | 验收 |
 |---|---|---|
-| **R-warm** | 注入态 + 恢复 action chunk/历史 buffer | 应复现 Dynamic 的 success/recovered |
+| **Replay (warm)** | 注入态 + 恢复 action chunk/历史 buffer | 应复现 Rollback 的 success/recovered |
 
-> R-warm 复现不了，说明状态抓漏了，回放管线不可信；此时 Replay-full 的结论只能作为"冷启动"解释。
+> warm 复现不了，说明状态抓漏了，回放管线不可信；此时 Replay (cold) 的结论只能作为"冷启动"解释。
 
 ### 解释规则
 
@@ -73,7 +73,7 @@
 | `robot_qpos` / `robot_qvel` | `(nr,)` | 机械臂关节值（arm-only 回放用） |
 | `eef_pos` / `eef_quat` / `gripper_qpos` | — | 分析用 |
 
-### json（元数据 + static target）
+### json（元数据 + move target）
 
 ```json
 {
@@ -156,7 +156,7 @@
   - `Δ_arm = S(Base) − S(Replay-arm)`
   - `Δ_state = S(Base) − S(Replay-full)`
   - `Δ_history = S(Replay-full) − S(Dynamic)`
-- **交互**：`S(Static-both) − S(Static-obj) − S(Replay-arm) + S(Base)`；
+- **交互**：`S(Move-both) − S(Move-obj) − S(Replay-arm) + S(Base)`；
 - **聚类**：同一任务的 case 共享 base，独立单位是 task；报 task-cluster bootstrap。
 
 ### 预期结果形态
@@ -175,7 +175,7 @@
 - [ ] `--replay-state` cold 能从注入态起跑，视频里起点是"被撤销后"的状态
 - [ ] `--replay-mode arm` 起点物体在 init、arm 在注入位姿
 - [ ] `--static-init` 与 dump 的 `static_target` 对齐
-- [ ] 同一 case 四条件（dynamic / static / arm / cold）视频可并排审核
+- [ ] 同一 case 四条件（rollback / move / arm / cold）视频可并排审核
 - [ ] 至少 1 个 case 的 R-warm 复现 Dynamic 判定（可选，时间允许）
 
 ---
@@ -187,6 +187,6 @@
 | 注入状态落盘 | `--dump-state` | `runner._dump_injection_state` |
 | 全状态回放 | `--replay-state <dir> --replay-mode cold` | `runner._apply_replay_full` |
 | arm-only 回放 | `--replay-mode arm` | `runner._apply_replay_arm` |
-| static 对照 | `--static-init --static-targets` | `runtime/perturbation.py::_apply_static_target` |
+| move 对照 | `--static-init --static-targets` | `runtime/perturbation.py::_apply_static_target` |
 | targets 汇总 | — | `scripts/build_static_targets_from_dumps.py` |
 | 消融报告 | — | `scripts/build_ablation_report.py` |

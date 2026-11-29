@@ -122,10 +122,10 @@ cases = 底座任务数 × 时机数 × 8
 | B 的 trigger / valid 分母 | ✅ | B 在 `all_done` 后注入；C0 成功 ⟺ 触发 |
 | B 的"配对 base" | ❌ **退化** | 进入恢复率分母的 B case，base 必然 = 1，Δ = 1 − recovered |
 | C 的配对 base | ✅ | C 在执行中注入，base 可能失败；同一 `(l10 任务, init)` 的 intact 运行可复用 |
-| Static 的配对 base | ✅ | static 从 t=0 施加扰动，与 base 同起点 |
+| Static 的配对 base | ✅ | move 从 t=0 施加扰动，与 base 同起点 |
 | ITT 口径的分母 | ✅ | `recovered / 期望 case 数`，配合 trigger 率一起报 |
 
-**C0 数量 = 40 任务 × I**，一份数据三用（trigger / C 配对 / static 配对），不需要为每条
+**C0 数量 = 40 任务 × I**，一份数据三用（trigger / C 配对 / move 配对），不需要为每条
 rollback case 另跑 base。
 
 ---
@@ -146,7 +146,7 @@ rollback case 另跑 base。
 1. **单位不同**：MAX 的 8,000 是配对（每对 2 次 rollout），我们是单 episode；按 rollout 算
    Standard×I=3 的 1,866 约等于 MAX-Lite 的 1,600，约为 MAX（16,000 rollout）的 **1/9**。
    单条更贵（注入 + 600 步修复窗口），且多测了 C 的时机维度。
-2. **配对结构不同**：MAX 是 reset 时扰动，base/dynamic 都从 t=0 跑，配对有意义；
+2. **配对结构不同**：MAX 是 reset 时扰动，base/rollback 都从 t=0 跑，配对有意义；
    我们的 B 是完成后注入，base 是前置条件——这也是为什么我们要单独做 Static 消融。
 3. **Plus 的 10,030 / PRO 的 160 是扰动定义数**，不是每模型 trial 数，不能与 episode 直接比。
 

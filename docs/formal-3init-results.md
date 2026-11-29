@@ -105,7 +105,7 @@
 
 运行目录：`experiments/runs/ablation-3init-20261129-030127/`，4 个模型 × 3 init，每格成功数/总数（8 case/init，合计 24）。
 
-| 模型 | dynamic | static | arm | cold | warm | base |
+| 模型 | rollback | move | arm | cold | warm | base |
 |---|---:|---:|---:|---:|---:|---:|
 | pi05 | 5/24 | **22/24** | 8/24 | 9/24 | 8/24 | 12/12 |
 | MolmoAct2 | 6/24 | **24/24** | 4/24 | 7/24 | 6/24 | 12/12 |
@@ -114,13 +114,13 @@
 
 结论：
 
-1. **static 在三 init 下是 21–24/24**，与主表“物体构型不是瓶颈”完全一致；
-2. dynamic / cold / arm 在 8-case 规模上波动大（5–13/24），说明 **8 case × 3 init 仍不足以给消融做显著性**，需要 120 条分层子集；
-3. warm 依旧不能复现 dynamic（DM0.5 warm 13/24 vs dynamic 7/24），支持“warm 仅作诊断、不进主结论”。
+1. **move 在三 init 下是 21–24/24**，与主表“物体构型不是瓶颈”完全一致；
+2. rollback / cold / arm 在 8-case 规模上波动大（5–13/24），说明 **8 case × 3 init 仍不足以给消融做显著性**，需要 120 条分层子集；
+3. warm 依旧不能复现 rollback（DM0.5 warm 13/24 vs rollback 7/24），支持“warm 仅作诊断、不进主结论”。
 
 ## 5. 与 8-case 消融的一致性
 
-| 模型 | 8-case dynamic | B·init0 strict | 方向 |
+| 模型 | 8-case rollback | B·init0 strict | 方向 |
 |---|---:|---:|---|
 | MolmoAct2 | 4/8 | 28.9% | 最高 |
 | pi05 | 3/8 | 28.4% | 次高 |

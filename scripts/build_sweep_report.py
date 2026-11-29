@@ -19,6 +19,16 @@ import json
 from pathlib import Path
 
 CONDITIONS = ("dynamic", "base", "static", "arm", "cold", "warm")
+# Directory keys stay stable (dyn-all/static/...) so existing runs remain readable;
+# only the human-facing names change to the LIBERO-Plus vocabulary.
+LABELS = {
+    "dynamic": "rollback",
+    "base": "base",
+    "static": "move",
+    "arm": "arm",
+    "cold": "cold",
+    "warm": "warm",
+}
 DIRS = {
     "dynamic": "dyn-all",
     "base": "base",
@@ -133,7 +143,7 @@ def main() -> int:
 
     detail_blocks = []
     for name, _, data in models:
-        header = "".join(f"<th>{c}</th>" for c in CONDITIONS)
+        header = "".join(f"<th>{LABELS[c]}</th>" for c in CONDITIONS)
         rows = []
         for case_id, row in data["matrix"].items():
             cells = "".join(f"<td>{badge(row[c])}</td>" for c in CONDITIONS)
@@ -144,7 +154,7 @@ def main() -> int:
             f"<tbody>{''.join(rows)}</tbody></table></details>"
         )
 
-    header = "".join(f"<th>{c}</th>" for c in CONDITIONS)
+    header = "".join(f"<th>{LABELS[c]}</th>" for c in CONDITIONS)
     doc = f"""<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <title>{html.escape(args.title)}</title><style>
 body{{font-family:-apple-system,"Segoe UI","Noto Sans SC",sans-serif;margin:24px;background:#f7f8fa;color:#1d2129}}

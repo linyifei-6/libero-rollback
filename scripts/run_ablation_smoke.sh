@@ -185,9 +185,9 @@ echo "=== stage 2 done $(date -Is) ==="
 
 # ---------------------------------------------------------------- report
 "$PY" "$REPO_ROOT/scripts/build_ablation_report.py" \
-  --condition dynamic="$ROOT/dyn-all" \
+  --condition rollback="$ROOT/dyn-all" \
   --condition base="$ROOT/base" \
-  --condition static="$ROOT/static" \
+  --condition move="$ROOT/static" \
   --condition arm="$ROOT/arm" \
   --condition cold="$ROOT/cold" \
   --condition warm="$ROOT/warm" \
