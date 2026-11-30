@@ -185,11 +185,22 @@ python scripts/build_formal_report.py --root <root> --output experiments/runs/fo
 **注意：fastwam 的 C0 只有 83.3%（77.5/90.0/82.5），是全部模型里最低的**——它连不注入的原任务都不稳，
 recovery 数字的解释力弱于其他模型，主表里单独标注。
 
-### 进行中（截至 13:00）
+
+### cosmos-policy（已完成三 init）
+
+| 阶段 | init0 | init1 | init2 | 均值 | 标准差 |
+|---|---:|---:|---:|---:|---:|
+| B recovery | 10.5% | 11.3% | 10.7% | **10.8%** | 0.42 pp |
+| C recovery | 8.9% | 6.3% | 7.8% | **7.7%** | 1.31 pp |
+| C0 baseline | 100% | 97.5% | 97.5% | **98.3%** | — |
+
+B 的 init 标准差仅 0.4 pp，是全部模型里最稳的；C 7.7% 高于 OpenVLA/GR00T/xiaomi。
+
+### 进行中（截至 17:00）
 
 | 模型 | 进度 | 备注 |
 |---|---|---|
 | cosmos | init0 完成；init1 · B 106/442 | B·init0 ~10.8% |
-| himem | B·init0 69/442（12:24 启动） | 2 worker，独占 GPU4 |
+| himem | B·init0 442/442 完成；C·init0 72/180 | 2 worker，独占 GPU4 |
 
-| smolvla | watcher 等待 | xiaomi/cosmos/dit4dit/himem 完成后自动启动 |
+| smolvla | 17:01 在 GPU5 启动（B·init0 进行中） | 用户要求“最后做 SmolVLA”，作为最后一个启动的模型 |
