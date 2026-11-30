@@ -8,6 +8,7 @@
 #   <root>/<model>/b/r<init>/[<suite>/]s<i>/episodes.jsonl
 #   <root>/<model>/c/r<init>/[<suite>/]s<i>/episodes.jsonl
 set -uo pipefail
+suite=""
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GPU="${GPU:-5}"

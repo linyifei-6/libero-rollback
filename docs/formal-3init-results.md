@@ -173,11 +173,23 @@ python scripts/build_formal_report.py --root <root> --output experiments/runs/fo
 
 结论：B 稳定（±1.2 pp），但 **C 的 init 方差是全部模型里最大的（±4.6 pp）**；且 init0 上 C > B（11.0% vs 10.7%）。
 
-### 进行中（截至 03:00）
+
+### fastwam（已完成三 init）
+
+| 阶段 | init0 | init1 | init2 | 均值 | 标准差 |
+|---|---:|---:|---:|---:|---:|
+| B recovery | 9.0% | 6.1% | 8.1% | **7.7%** | 1.31 pp |
+| C recovery | 8.0% | 6.4% | 4.5% | **6.3%** | 1.42 pp |
+| C0 baseline | 77.5% | 90.0% | 82.5% | **83.3%** | — |
+
+**注意：fastwam 的 C0 只有 83.3%（77.5/90.0/82.5），是全部模型里最低的**——它连不注入的原任务都不稳，
+recovery 数字的解释力弱于其他模型，主表里单独标注。
+
+### 进行中（截至 13:00）
 
 | 模型 | 进度 | 备注 |
 |---|---|---|
 | cosmos | init0 完成；init1 · B 106/442 | B·init0 ~10.8% |
-| fastwam | init1 · C 54/180 | B·init0 9.0%（C0 77.5%）、C·init0 8.0% |
-| himem | B·init0 41/442 | 02:22 启动 |
+| himem | B·init0 69/442（12:24 启动） | 2 worker，独占 GPU4 |
+
 | smolvla | watcher 等待 | xiaomi/cosmos/dit4dit/himem 完成后自动启动 |
