@@ -156,8 +156,12 @@ run_group() {
       > "$model_root/logs/$tag.log" 2>&1 &
     pids+=($!)
   done
-  wait
-  echo "[formal] $MODEL $phase r$init ${suite:-all} done $(date -Is)"
+  local status=0
+  for pid in "${pids[@]}"; do
+    wait "$pid" || status=1
+  done
+  echo "[formal] $MODEL $phase r$init ${suite:-all} done $(date -Is) status=$status"
+  return "$status"
 }
 
 for MODEL in $MODELS; do
@@ -168,13 +172,13 @@ for MODEL in $MODELS; do
 
   for init in $INITS; do
     if [[ -z "$P_SUITES" ]]; then
-      run_group b "$init" "" "$model_root_dir"
-      run_group c "$init" "" "$model_root_dir"
+      run_group b "$init" "" "$model_root_dir" || return 1
+      run_group c "$init" "" "$model_root_dir" || return 1
     else
       for suite in $P_SUITES; do
-        run_group b "$init" "$suite" "$model_root_dir"
+        run_group b "$init" "$suite" "$model_root_dir" || return 1
         # C is l10-only; the l10 suite run covers it.
-        [[ "$suite" == "l10" ]] && run_group c "$init" "l10" "$model_root_dir"
+        [[ "$suite" == "l10" ]] && run_group c "$init" "l10" "$model_root_dir" || return 1
       done
     fi
   done
