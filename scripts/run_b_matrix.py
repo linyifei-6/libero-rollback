@@ -75,6 +75,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--settle-after-injection", type=int, default=0)
     parser.add_argument(
+        "--prompt-style",
+        choices=("instruction", "task_name"),
+        default="instruction",
+        help="Prompt passed to the policy: official BDDL instruction or the task name",
+    )
+    parser.add_argument(
         "--static-targets",
         type=Path,
         default=None,
@@ -202,6 +208,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"replan: {args.replan} (native cadence from configs/models.yaml)")
 
     matrix = load_b_matrix(args.matrix)
+    if args.prompt_style == "task_name":
+        import dataclasses
+
+        _cases = [
+            dataclasses.replace(c, instruction=c.bddl_name.replace("_", " "))
+            for c in matrix.cases
+        ]
+        matrix = dataclasses.replace(matrix, cases=_cases)
     output = _resolve_output(args.output).resolve()
     cases = select_cases(
         matrix,

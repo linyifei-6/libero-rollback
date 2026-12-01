@@ -71,10 +71,14 @@ class SmolVlaPolicy:
             torch.cuda.manual_seed_all(int(seed))
 
     def _observation(self, obs: Mapping[str, Any]) -> dict[str, np.ndarray]:
-        agentview = np.ascontiguousarray(np.asarray(obs["agentview_image"])[::-1, ::-1])
-        wrist = np.ascontiguousarray(
-            np.asarray(obs["robot0_eye_in_hand_image"])[::-1, ::-1]
-        )
+        rotate = os.environ.get("SMOLVLA_ROTATE", "1") != "0"
+        agent = np.asarray(obs["agentview_image"])
+        wrist0 = np.asarray(obs["robot0_eye_in_hand_image"])
+        if rotate:
+            agent = agent[::-1, ::-1]
+            wrist0 = wrist0[::-1, ::-1]
+        agentview = np.ascontiguousarray(agent)
+        wrist = np.ascontiguousarray(wrist0)
         state = np.concatenate(
             [
                 np.asarray(obs["robot0_eef_pos"], dtype=np.float64),
@@ -92,8 +96,9 @@ class SmolVlaPolicy:
         import torch
         from lerobot.policies.utils import prepare_observation_for_inference
 
+        prompt = os.environ.get("SMOLVLA_PROMPT_OVERRIDE") or str(instruction)
         batch = prepare_observation_for_inference(
-            self._observation(observation), self._device, task=str(instruction)
+            self._observation(observation), self._device, task=prompt
         )
         batch = self.preprocess(batch)
         with torch.inference_mode():

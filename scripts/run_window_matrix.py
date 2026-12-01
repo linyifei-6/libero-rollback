@@ -68,6 +68,12 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--prompt-style",
+        choices=("instruction", "task_name"),
+        default="instruction",
+        help="Prompt passed to the policy: official BDDL instruction or the task name",
+    )
+    parser.add_argument(
         "--matrix-kind",
         choices=("auto", "C", "D"),
         default="auto",
@@ -226,6 +232,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     matrix = load_window_matrix(
         args.matrix, kind=args.matrix_kind, b_matrix=args.b_matrix
     )
+    if getattr(args, "prompt_style", "instruction") == "task_name":
+        import dataclasses
+
+        _cases = [
+            dataclasses.replace(c, instruction=c.bddl_name.replace("_", " "))
+            for c in matrix.cases
+            if hasattr(c, "bddl_name")
+        ]
+        if _cases:
+            matrix = dataclasses.replace(matrix, cases=_cases)
     output = _resolve_output(args.output).resolve()
     cases = select_window_cases(
         matrix,

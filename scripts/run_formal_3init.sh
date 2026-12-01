@@ -62,7 +62,8 @@ resolve() {
       P_SUITES="goal object spatial l10"; P_WORKERS=2 ;;
     smolvla)
       P_PY="/home/ubuntu/whj/work/venvs/smolvla/bin/python"
-      P_CKPT="/home/ubuntu/whj/work/ckpt/smolvla-eval"; P_WORKERS=3 ;;
+      P_CKPT="/home/ubuntu/whj/work/ckpt/smolvla-eval"
+      P_EXTRA="--prompt-style task_name"; P_WORKERS=3 ;;
     xiaomi)
       P_PY="/home/ubuntu/whj/work/venvs/smolvla/bin/python"
       P_CKPT="/home/ubuntu/whj/work/ckpt/xiaomi_robotics_0"; P_WORKERS=3 ;;
