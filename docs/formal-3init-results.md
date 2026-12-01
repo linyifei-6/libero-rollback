@@ -146,7 +146,7 @@ python scripts/build_formal_report.py --root <root> --output experiments/runs/fo
 - 正式主表关闭视频以保吞吐；视频审核需用相同参数重跑（B/C 均可复现）。
 - OpenVLA、GR00T 按 suite 拆分运行，跨 suite 合并不是单次评测。
 
-## 8. 第二批三 init（其他模型，进行中）
+## 8. 第二批三 init（其他模型，已完成）
 
 根目录：`experiments/formal-3init-2-20261129-130623`，2026-11-29 13:06 启动。
 
@@ -206,10 +206,14 @@ B 的 init 标准差仅 0.4 pp，是全部模型里最稳的；C 7.7% 高于 Ope
 
 B 的 init 标准差仅 0.4 pp，是全部模型里最稳的；C 7.7% 高于 OpenVLA/GR00T/xiaomi。
 
-### 进行中（截至 23:00）
+### HiMem-WAM（已完成三 init）
 
-| 模型 | 进度 | 备注 |
-|---|---|---|
-| himem | init0 完成；init1 · C 114/180 | 2 worker，独占 GPU4 |
+| 阶段 | init0 | init1 | init2 | 均值 | 标准差 |
+|---|---:|---:|---:|---:|---:|
+| B recovery | 13.4% | 11.9% | 9.6% | **11.6%** | 1.90 pp |
+| C recovery | 6.6% | 6.2% | 1.1% | **4.7%** | 3.06 pp |
+| C0 baseline | 97.5% | 90.0% | 95.0% | **94.2%** | — |
 
-SmolVLA 仍在 GPU5 运行，但按要求**暂不列入主表**（C0 仅 25%，基线不可比，单独处理）。
+B 稳定（±1.9 pp）、C 波动大（±3.1 pp），符合全局规律。
+
+SmolVLA 已于 12-01 02:43 完成三 init（1,866 条），但按要求**不列入任何主表**（C0 仅 25%，基线不可比）；原始数据在 `experiments/formal-3init-2-20261129-130623/smolvla/`，需要时单独出附录。
