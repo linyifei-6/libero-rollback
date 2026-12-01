@@ -117,16 +117,9 @@ class XvlaPolicy:
 
         self.env_preprocess = PolicyProcessorPipeline(steps=[LiberoProcessorStep()])
         _, self.env_postprocess = make_xvla_libero_pre_post_processors()
-        # The LIBERO-side pipeline (``env_preprocess``) already does
-        # [0,1] -> ImageNet normalisation and sets domain id 3.  The checkpoint's
-        # stored preprocessor repeats all three steps (domain id 0), which both
-        # double-normalises the pixels and overwrites the domain id, so drop the
-        # duplicates here and keep tokenizer / device / normalizer(IDENTITY).
-        # Keep the checkpoint's ImageNet normalisation, but set the LIBERO
-        # domain id explicitly (the stored config carries 0).
-        for st in self.preprocess.steps:
-            if type(st).__name__ == "XVLAAddDomainIdProcessorStep":
-                st.domain_id = 3
+        for _st in self.preprocess.steps:
+            if type(_st).__name__ == "XVLAAddDomainIdProcessorStep":
+                _st.domain_id = 3
         self.chunk_size = int(self.policy.config.n_action_steps)
         self.metadata = {
             "policy": "xvla",

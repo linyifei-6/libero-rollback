@@ -723,6 +723,26 @@ def _sha256_array(array) -> str:
 # ---------------------------------------------------------------------------
 
 
+
+def _attach_eef_mat(env, obs):
+    """Expose ``controller.ee_ori_mat`` (world frame) to adapters that need it.
+
+    X-VLA's checkpoint consumes the controller's rotation matrix; deriving it
+    from ``robot0_eef_quat`` alone gives a different frame.  Attaching it here
+    keeps the model-specific part out of the loop and works for every adapter.
+    """
+
+    import numpy as np  # noqa: PLC0415 - module boundary keeps numpy lazy
+
+    try:
+        mat = env.robots[0].controller.ee_ori_mat
+    except Exception:  # pragma: no cover - non-robosuite backend
+        return obs
+    if isinstance(obs, dict):
+        obs["robot0_eef_mat"] = np.asarray(mat, dtype=np.float64).copy()
+    return obs
+
+
 def run_case(
     *,
     case: BCase,
@@ -844,6 +864,7 @@ def run_case(
                 obs = env.env._get_observations()  # noqa: SLF001 - LIBERO internal API
             for _ in range(config.settle_steps):
                 obs, _, done, _ = env.step(DUMMY_ACTION)
+                obs = _attach_eef_mat(env, obs)
                 if done:
                     raise RuntimeError(
                         "task succeeded during settling (init row must not be solved)"
@@ -995,6 +1016,7 @@ def run_case(
                     )
                 action = np.asarray(queue.pop(0), dtype=np.float64)
             obs, _, done, _ = env.step(action.tolist())
+            obs = _attach_eef_mat(env, obs)
             steps += 1
             goal_truth = injector.goal_truth()
             revoked_truth = injector.revoked_truth()
