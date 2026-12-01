@@ -146,7 +146,7 @@ python scripts/build_formal_report.py --root <root> --output experiments/runs/fo
 - 正式主表关闭视频以保吞吐；视频审核需用相同参数重跑（B/C 均可复现）。
 - OpenVLA、GR00T 按 suite 拆分运行，跨 suite 合并不是单次评测。
 
-## 8. 第二批三 init（其他模型，已完成）
+## 8. 第二批三 init（其他模型，已完成；6 模型）
 
 根目录：`experiments/formal-3init-2-20261129-130623`，2026-11-29 13:06 启动。
 
@@ -215,5 +215,17 @@ B 的 init 标准差仅 0.4 pp，是全部模型里最稳的；C 7.7% 高于 Ope
 | C0 baseline | 97.5% | 90.0% | 95.0% | **94.2%** | — |
 
 B 稳定（±1.9 pp）、C 波动大（±3.1 pp），符合全局规律。
+
+### Light-WAM（已完成三 init）
+
+| 阶段 | init0 | init1 | init2 | 均值 | 标准差 |
+|---|---:|---:|---:|---:|---:|
+| B recovery | 7.2% | 8.9% | 9.1% | **8.4%** | 1.10 pp |
+| B success | 7.2% | 8.9% | 8.6% | 8.2% | 0.93 pp |
+| C recovery | 0.0% | 2.6% | 9.1% | **3.9%** | 4.58 pp |
+| C success | 0.0% | 1.3% | 6.9% | 2.7% | 3.62 pp |
+| C0 baseline | 90.0% | 95.0% | 95.0% | **93.3%** | — |
+
+B 稳定（±1.1 pp）；C 的 init 方差很大（±4.6 pp），且 init0 为 0——执行中回滚在 Light-WAM 上几乎不可修。
 
 SmolVLA 已于 12-01 02:43 完成三 init（1,866 条），但按要求**不列入任何主表**（C0 仅 25%，基线不可比）；原始数据在 `experiments/formal-3init-2-20261129-130623/smolvla/`，需要时单独出附录。
