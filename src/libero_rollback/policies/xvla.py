@@ -104,13 +104,26 @@ class XvlaPolicy:
         self.preprocess, self.postprocess = make_pre_post_processors(
             self.policy.config,
             self.checkpoint,
-            preprocessor_overrides={"device_processor": {"device": str(self._device)}},
+            preprocessor_overrides={
+                "device_processor": {"device": str(self._device)},
+                "tokenizer_processor": {"max_length": 50},
+            },
         )
         # LIBERO-side processors: 180 deg flip, single ImageNet pass, domain id,
         # 20-dim proprio; the same pair `lerobot-eval` uses.
         self.env_preprocess, self.env_postprocess = (
             make_xvla_libero_pre_post_processors()
         )
+        # The LIBERO-side pipeline (``env_preprocess``) already does
+        # [0,1] -> ImageNet normalisation and sets domain id 3.  The checkpoint's
+        # stored preprocessor repeats all three steps (domain id 0), which both
+        # double-normalises the pixels and overwrites the domain id, so drop the
+        # duplicates here and keep tokenizer / device / normalizer(IDENTITY).
+        _dupes = ("ImageToFloat", "ImageNet", "AddDomainId")
+        self.preprocess.steps = [
+            st for st in self.preprocess.steps
+            if not any(k in type(st).__name__ for k in _dupes)
+        ]
         self.chunk_size = int(self.policy.config.n_action_steps)
         self.metadata = {
             "policy": "xvla",

@@ -82,6 +82,22 @@ resolve() {
       P_CKPT="/home/ubuntu/whj/work/ckpt/dit4dit/dit4dit_libero"
       P_PYPATH="/home/ubuntu/whj/work/pylibs/sim312:/home/ubuntu/whj/work/pylibs/lr070deps312:/home/ubuntu/whj/work/pylibs/dit4dit_vae035:/home/ubuntu/whj/work/third_party/DiT4DiT"
       P_ENV="NO_ALBUMENTATIONS_UPDATE=1"; P_WORKERS=2 ;;
+    xvla)
+      P_PY="/home/ubuntu/whj/work/venvs/smolvla/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/xvla-eval"
+      P_WORKERS=3 ;;
+    vla_jepa_lr)
+      P_PY="/home/ubuntu/miniconda3/envs/cx/bin/python"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/vla_jepa_lerobot-eval"
+      P_PYPATH="/home/ubuntu/whj/work/pylibs/sim312:/home/ubuntu/whj/work/pylibs/lr070deps312:/home/ubuntu/whj/work/pylibs/lerobot070"
+      P_POLICY="vla_jepa_lerobot"
+      P_ENV="NO_ALBUMENTATIONS_UPDATE=1"; P_WORKERS=3 ;;
+    lightwam)
+      P_PY="/home/ubuntu/whj/work/venvs/lightwam/bin/python"
+      P_CKPT=""
+      P_EXTRA="--workspace /home/ubuntu/whj/work/third_party/Light-WAM"
+      P_SUITES="goal object spatial l10"
+      P_ENV="DIFFSYNTH_MODEL_BASE_PATH=/home/ubuntu/whj/work/ckpt/lightwam/checkpoints DIFFSYNTH_SKIP_DOWNLOAD=true DIFFSYNTH_DOWNLOAD_SOURCE=modelscope NO_ALBUMENTATIONS_UPDATE=1"; P_WORKERS=2 ;;
     fastwam)
       P_PY="/home/ubuntu/miniconda3/envs/cx/bin/python"
       P_CKPT="/home/ubuntu/whj/work/ckpt/fastwam-eval"
@@ -94,7 +110,13 @@ resolve() {
 
 ckpt_for_suite() {
   local model="$1" suite="$2" ckpt="$3"
-  if [[ "$model" == "groot_lerobot" ]]; then
+  if [[ "$model" == "lightwam" ]]; then
+    local d="$suite"
+    [[ "$suite" == "l10" ]] && d="10"
+    local f
+    f=$(ls /home/ubuntu/whj/work/ckpt/lightwam/lightwam_libero_$d/checkpoints/weights/*.pt 2>/dev/null | head -1)
+    echo "$f"
+  elif [[ "$model" == "groot_lerobot" ]]; then
     local suffix="$suite"
     [[ "$suite" == "l10" ]] && suffix="libero_10" || suffix="libero_$suite"
     echo "/home/ubuntu/whj/work/ckpt/groot_lerobot/$suffix"
@@ -120,7 +142,7 @@ shard_cmd() {
       NO_ALBUMENTATIONS_UPDATE=1 XLA_FLAGS="${XLA_FLAGS:---xla_gpu_deterministic_ops}" \
       XLA_PYTHON_CLIENT_ALLOCATOR=platform \
       "$P_PY" "$REPO_ROOT/scripts/run_b_matrix.py" \
-      --policy "$MODEL" --checkpoint "$ckpt" --config-name "$P_CFG" \
+      --policy "${P_POLICY:-$MODEL}" --checkpoint "$ckpt" --config-name "$P_CFG" \
       --libero-home "$LIBERO_HOME" --matrix "$B_MATRIX" \
       --init-row "$init" --seed "$SEED" \
       --shard-index "$sidx" --shard-count "$scount" \
@@ -132,7 +154,7 @@ shard_cmd() {
       NO_ALBUMENTATIONS_UPDATE=1 XLA_FLAGS="${XLA_FLAGS:---xla_gpu_deterministic_ops}" \
       XLA_PYTHON_CLIENT_ALLOCATOR=platform \
       "$P_PY" "$REPO_ROOT/scripts/run_window_matrix.py" \
-      --policy "$MODEL" --checkpoint "$ckpt" --config-name "$P_CFG" \
+      --policy "${P_POLICY:-$MODEL}" --checkpoint "$ckpt" --config-name "$P_CFG" \
       --libero-home "$LIBERO_HOME" --matrix "$C_MATRIX" --matrix-kind C \
       --init-row "$init" --seed "$SEED" \
       --shard-index "$sidx" --shard-count "$scount" \
