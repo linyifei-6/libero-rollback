@@ -84,7 +84,7 @@ resolve() {
       P_ENV="NO_ALBUMENTATIONS_UPDATE=1"; P_WORKERS=2 ;;
     xvla)
       P_PY="/home/ubuntu/whj/work/venvs/smolvla/bin/python"
-      P_CKPT="/home/ubuntu/whj/work/ckpt/xvla-eval"
+      P_CKPT="/home/ubuntu/whj/work/ckpt/xvla-eval-official"
       P_WORKERS=3 ;;
     vla_jepa_lr)
       P_PY="/home/ubuntu/miniconda3/envs/cx/bin/python"
