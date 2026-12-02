@@ -228,4 +228,16 @@ B 稳定（±1.9 pp）、C 波动大（±3.1 pp），符合全局规律。
 
 B 稳定（±1.1 pp）；C 的 init 方差很大（±4.6 pp），且 init0 为 0——执行中回滚在 Light-WAM 上几乎不可修。
 
+### X-VLA（第三批补跑，已完成）
+
+| 阶段 | init0 | init1 | init2 | 均值 | 标准差 |
+|---|---:|---:|---:|---:|---:|
+| B recovery | 14.2% | 14.2% | 16.8% | **15.1%** | 1.50 pp |
+| B success | 14.2% | 14.2% | 16.8% | 15.1% | 1.50 pp |
+| C recovery | 6.1% | 7.2% | 9.6% | **7.6%** | 1.80 pp |
+| C success | 6.1% | 7.2% | 6.8% | 6.7% | 0.57 pp |
+| C0 baseline | 95.0% | 95.0% | 95.0% | **95.0%** | — |
+
+修复两处框架缺陷后（runner 附 `controller.ee_ori_mat`、window_runner 补 absolute 控制），X-VLA 从 0/442 恢复到正常水平：B 15.1%、C 7.6%，与单 init screen（RA 11.2 / RI 21.4）方向一致（screen 为旧 harness，口径不同）。
+
 SmolVLA 已于 12-01 02:43 完成三 init（1,866 条），但按要求**不列入任何主表**（C0 仅 25%，基线不可比）；原始数据在 `experiments/formal-3init-2-20261129-130623/smolvla/`，需要时单独出附录。
