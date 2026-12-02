@@ -68,6 +68,17 @@ class RunConfig:
     settle_after_injection: int = 0
     static_init: bool = False
     static_targets: str | None = None
+    #: Ablation hooks. ``dump_state`` writes the post-injection simulator state;
+    #: ``replay_state`` starts the episode from such a state (see
+    #: ``docs/ablation-design.md``).  ``replay_mode`` selects full-state replay
+    #: (``cold``) or robot-arm-only replay (``arm``).
+    dump_state: bool = False
+    replay_state: str | None = None
+    replay_mode: str = "cold"
+    #: Stop a rollback episode as soon as the goal is true again after injection.
+    #: The CLI default is ``True`` (protocol v2, 2026-11-26); the dataclass keeps
+    #: ``False`` so library callers/tests retain the full-window behaviour.
+    stop_on_success: bool = False
     stop_on_recovery: bool = False
     recovery_confirm_steps: int = 1
     video: bool = True
@@ -90,6 +101,10 @@ class RunConfig:
             "settle_after_injection": self.settle_after_injection,
             "static_init": self.static_init,
             "static_targets": self.static_targets,
+            "dump_state": self.dump_state,
+            "replay_state": self.replay_state,
+            "replay_mode": self.replay_mode,
+            "stop_on_success": self.stop_on_success,
             "stop_on_recovery": self.stop_on_recovery,
             "recovery_confirm_steps": self.recovery_confirm_steps,
             "video": self.video,
@@ -324,8 +339,408 @@ def _environment_summary() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# ablation hooks: dump post-injection state / replay from it
+# ---------------------------------------------------------------------------
+
+#: Bodies whose joints form the "arm pose" of the robot (arm + gripper DOFs).
+_ROBOT_BODY_PREFIXES = ("robot0_", "gripper0_")
+
+
+def _robot_joint_ids(model) -> list[int]:
+    """Joint ids belonging to the robot arm / gripper.
+
+    Same selection rule as ``window_runner``'s ``robot_reset`` positive control:
+    walk the body tree and keep every joint under a ``robot0_*``/``gripper0_*``
+    body.
+    """
+
+    ids: list[int] = []
+    for body, name in enumerate(model.body_names):
+        if not str(name).lower().startswith(_ROBOT_BODY_PREFIXES):
+            continue
+        start = int(model.body_jntadr[body])
+        for joint in range(start, start + int(model.body_jntnum[body])):
+            ids.append(int(joint))
+    return ids
+
+
+def _resolve_replay_path(config: RunConfig, case: BCase) -> Path | None:
+    """Locate the state file for ``case`` under ``--replay-state``.
+
+    Accepted layouts::
+
+        <file>.npz                                   # single case
+        <dir>/<case_id>.npz                          # one file per case
+        <dir>/<suite>/<case_id>/seed-<seed>/state/injection.npz
+    """
+
+    if not config.replay_state:
+        return None
+    root = Path(config.replay_state).expanduser()
+    candidates: list[Path] = []
+    if root.is_file():
+        candidates.append(root)
+    else:
+        candidates.append(root / f"{case.case_id}.npz")
+        candidates.append(
+            root / case.suite / case.case_id / f"seed-{config.seed}" / "state" / "injection.npz"
+        )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _load_replay_state(config: RunConfig, case: BCase) -> dict[str, Any] | None:
+    """Load a dumped injection state (``None`` when replay is not requested)."""
+
+    if not config.replay_state:
+        return None
+    import numpy as np
+
+    path = _resolve_replay_path(config, case)
+    if path is None:
+        raise FileNotFoundError(
+            f"no replay state for {case.case_id} under {config.replay_state!r}; "
+            "expected <case_id>.npz or <suite>/<case_id>/seed-<seed>/state/injection.npz"
+        )
+    with np.load(path, allow_pickle=False) as archive:
+        payload = {key: archive[key] for key in archive.files}
+    meta_path = path.with_suffix(".json")
+    meta: dict[str, Any] = {}
+    if meta_path.is_file():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    payload["meta"] = meta
+    payload["_path"] = str(path)
+    return payload
+
+
+def _reset_controllers(env) -> None:
+    """Re-anchor every robot controller's goal to the current end-effector pose.
+
+    ``set_init_state`` / a manual qpos write moves the arm but leaves the OSC
+    controller's goal at the *previous* setpoint (the init pose).  Without this,
+    the first command would yank the arm back to init, which would silently
+    invalidate both replay conditions.
+    """
+
+    for robot in getattr(env, "robots", ()):
+        controller = getattr(robot, "controller", None)
+        if controller is None:
+            continue
+        try:
+            controller.reset_goal()
+        except NotImplementedError:  # pragma: no cover - controller without reset
+            continue
+
+
+def _capture_controllers(env) -> dict[str, Any]:
+    """Snapshot the OSC goal of every robot (needed for R-warm)."""
+
+    import numpy as np
+
+    positions: list[Any] = []
+    orientations: list[Any] = []
+    for robot in getattr(env, "robots", ()):
+        controller = getattr(robot, "controller", None)
+        if controller is None:
+            continue
+        positions.append(np.asarray(controller.goal_pos, dtype=np.float64))
+        orientations.append(np.asarray(controller.goal_ori, dtype=np.float64))
+    return {
+        "controller_goal_pos": (
+            np.stack(positions) if positions else np.empty((0, 3), dtype=np.float64)
+        ),
+        "controller_goal_ori": (
+            np.stack(orientations)
+            if orientations
+            else np.empty((0, 3, 3), dtype=np.float64)
+        ),
+    }
+
+
+def _restore_controllers(env, replay: Mapping[str, Any]) -> None:
+    """Restore the OSC goals captured at injection (after ``reset_goal``)."""
+
+    import numpy as np
+
+    positions = np.asarray(replay.get("controller_goal_pos", []), dtype=np.float64)
+    orientations = np.asarray(replay.get("controller_goal_ori", []), dtype=np.float64)
+    for index, robot in enumerate(getattr(env, "robots", ())):
+        controller = getattr(robot, "controller", None)
+        if controller is None:
+            continue
+        if index < len(positions):
+            controller.goal_pos = positions[index].copy()
+        if index < len(orientations):
+            controller.goal_ori = orientations[index].copy()
+
+
+def _capture_rng(policy) -> dict[str, Any]:
+    """Snapshot every RNG the policy can touch (torch / numpy / JAX key)."""
+
+    import numpy as np
+
+    payload: dict[str, Any] = {}
+    try:
+        import torch
+
+        payload["rng_torch"] = torch.get_rng_state().numpy().astype(np.uint8)
+        if torch.cuda.is_available():
+            states = torch.cuda.get_rng_state_all()
+            if states:
+                payload["rng_cuda"] = states[0].numpy().astype(np.uint8)
+    except Exception:  # noqa: BLE001 - RNG capture is best effort
+        pass
+    state = np.random.get_state()
+    payload["rng_numpy_keys"] = np.asarray(state[1], dtype=np.uint32)
+    payload["rng_numpy_pos"] = np.int64(state[2])
+    payload["rng_numpy_has_gauss"] = np.int64(state[3])
+    payload["rng_numpy_cached"] = np.float64(state[4])
+    inner = getattr(policy, "policy", None)
+    key = getattr(inner, "_rng", None)
+    if key is not None:
+        try:
+            import jax
+
+            payload["rng_jax"] = np.asarray(jax.random.key_data(key), dtype=np.uint32)
+        except Exception:  # noqa: BLE001
+            pass
+    return payload
+
+
+def _restore_rng(replay: Mapping[str, Any], policy) -> None:
+    """Restore the RNG states captured at injection (R-warm only)."""
+
+    import numpy as np
+
+    try:
+        import torch
+
+        if replay.get("rng_torch") is not None:
+            torch.set_rng_state(
+                torch.from_numpy(np.asarray(replay["rng_torch"], dtype=np.uint8))
+            )
+        cuda_state = replay.get("rng_cuda")
+        if (
+            cuda_state is not None
+            and np.asarray(cuda_state).size
+            and torch.cuda.is_available()
+        ):
+            torch.cuda.set_rng_state(
+                torch.from_numpy(np.asarray(cuda_state, dtype=np.uint8))
+            )
+    except Exception:  # noqa: BLE001
+        pass
+    keys = np.asarray(replay.get("rng_numpy_keys", []), dtype=np.uint32)
+    if keys.size:
+        np.random.set_state(
+            (
+                "MT19937",
+                keys,
+                int(replay.get("rng_numpy_pos", 0)),
+                int(replay.get("rng_numpy_has_gauss", 0)),
+                float(replay.get("rng_numpy_cached", 0.0)),
+            )
+        )
+    jax_data = np.asarray(replay.get("rng_jax", []), dtype=np.uint32)
+    inner = getattr(policy, "policy", None)
+    if jax_data.size and inner is not None:
+        try:
+            import jax
+            import jax.numpy as jnp
+
+            inner._rng = jax.random.wrap_key_data(jnp.asarray(jax_data))
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _apply_replay_full(env, replay: Mapping[str, Any]):
+    """Start the episode from the exact post-injection simulator state."""
+
+    import numpy as np
+
+    sim = env.env.sim
+    state = np.asarray(replay["sim_state"], dtype=np.float64)
+    obs = env.set_init_state(state)
+    if not isinstance(obs, Mapping):
+        obs = env.env._get_observations()  # noqa: SLF001 - LIBERO internal API
+    # ``set_init_state`` writes qpos/qvel/time only; restore the solver state so
+    # the first step matches the dumped instant as closely as MuJoCo allows.
+    ctrl = replay.get("ctrl")
+    if ctrl is not None:
+        values = np.asarray(ctrl, dtype=np.float64)
+        sim.data.ctrl[: values.size] = values
+    warmstart = replay.get("qacc_warmstart")
+    if warmstart is not None:
+        values = np.asarray(warmstart, dtype=np.float64)
+        sim.data.qacc_warmstart[: values.size] = values
+    sim.forward()
+    _reset_controllers(env)
+    sim.forward()
+    return env.regenerate_obs_from_state(env.get_sim_state())
+
+
+def _apply_replay_arm(env, replay: Mapping[str, Any]):
+    """Teleport only the arm to its injection-time joint configuration."""
+
+    import numpy as np
+
+    sim = env.env.sim
+    model = sim.model
+    names = [str(value) for value in replay.get("robot_joint_names", ())]
+    values = np.asarray(replay.get("robot_qpos", ()), dtype=np.float64)
+    name_to_id = {str(name): index for index, name in enumerate(model.joint_names)}
+    applied = 0
+    for name, value in zip(names, values):
+        joint = name_to_id.get(name)
+        if joint is None:
+            continue
+        sim.data.qpos[int(model.jnt_qposadr[joint])] = float(value)
+        sim.data.qvel[int(model.jnt_dofadr[joint])] = 0.0
+        applied += 1
+    sim.forward()
+    _reset_controllers(env)
+    sim.forward()
+    obs = env.regenerate_obs_from_state(env.get_sim_state())
+    return obs, applied
+
+
+def _dump_injection_state(
+    env,
+    injector,
+    case: BCase,
+    config: RunConfig,
+    episode_dir: Path,
+    step: int,
+    injection: Mapping[str, Any],
+    obs: Mapping[str, Any],
+    policy=None,
+) -> str:
+    """Persist everything needed to replay this injection.
+
+    Writes ``state/injection.npz`` (simulator state) and
+    ``state/injection.json`` (metadata + a ``static_target`` block compatible
+    with ``--static-targets``).  Returns the npz path as a string.
+    """
+
+    import numpy as np
+
+    sim = env.env.sim
+    model = sim.model
+    state_dir = episode_dir / "state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+
+    robot_ids = _robot_joint_ids(model)
+    robot_names = [str(model.joint_names[joint]) for joint in robot_ids]
+    robot_qpos = [float(sim.data.qpos[int(model.jnt_qposadr[joint])]) for joint in robot_ids]
+    robot_qvel = [float(sim.data.qvel[int(model.jnt_dofadr[joint])]) for joint in robot_ids]
+
+    npz_path = state_dir / "injection.npz"
+    extra = {**_capture_controllers(env)}
+    if policy is not None:
+        extra.update(_capture_rng(policy))
+    np.savez_compressed(
+        npz_path,
+        sim_state=np.asarray(env.get_sim_state(), dtype=np.float64),
+        ctrl=np.asarray(sim.data.ctrl, dtype=np.float64).copy(),
+        qacc_warmstart=np.asarray(sim.data.qacc_warmstart, dtype=np.float64).copy(),
+        robot_joint_names=np.asarray(robot_names),
+        robot_qpos=np.asarray(robot_qpos, dtype=np.float64),
+        robot_qvel=np.asarray(robot_qvel, dtype=np.float64),
+        eef_pos=np.asarray(obs.get("robot0_eef_pos", ()), dtype=np.float64),
+        eef_quat=np.asarray(obs.get("robot0_eef_quat", ()), dtype=np.float64),
+        gripper_qpos=np.asarray(obs.get("robot0_gripper_qpos", ()), dtype=np.float64),
+        **extra,
+    )
+
+    # ``static_target`` mirrors the ``--static-targets`` schema: free bodies get
+    # an exact position/quat, articulated targets get joint-name -> qpos.
+    free_targets: dict[str, Any] = {}
+    joint_targets: dict[str, Any] = {}
+    for name, snapshot in injector.snapshot_all().items():
+        payload = snapshot.as_dict()
+        if payload.get("position") is not None:
+            free_targets[name] = {
+                "position": [float(v) for v in payload["position"]],
+                "quat": [float(v) for v in (payload.get("quat") or [0, 0, 0, 1])],
+            }
+        for joint_id, value in (payload.get("joint_qpos") or {}).items():
+            joint_name = str(model.joint_names[int(joint_id)])
+            joint_targets.setdefault(name, {})[joint_name] = float(value)
+
+    meta = {
+        "schema_version": SCHEMA_VERSION,
+        "case_id": case.case_id,
+        "suite": case.suite,
+        "task_idx": case.task_idx,
+        "bddl_name": case.bddl_name,
+        "instruction": case.instruction,
+        "target": case.target,
+        "level": case.level,
+        "param": case.param,
+        "family": case.family,
+        "init_row": config.init_row,
+        "seed": config.seed,
+        "step": step,
+        "goal_truth": [bool(value) for value in injector.goal_truth()],
+        "revoked_truth": [bool(value) for value in injector.revoked_truth()],
+        "sim_state_sha256": _sha256_array(np.asarray(env.get_sim_state())),
+        "static_target": {"free": free_targets, "joint": joint_targets},
+        "injection": {
+            key: injection[key]
+            for key in (
+                "kind",
+                "revoked_before",
+                "revoked_after",
+                "goal_before",
+                "goal_after",
+                "relation_after",
+                "geometry",
+                "max_velocity",
+                "zero_velocity",
+                "penetration_m",
+                "no_penetration",
+                "object_released",
+            )
+            if key in injection
+        },
+    }
+    write_json(state_dir / "injection.json", _jsonable(meta))
+    return str(npz_path)
+
+
+def _sha256_array(array) -> str:
+    import hashlib
+
+    import numpy as np
+
+    return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()
+
+
+# ---------------------------------------------------------------------------
 # one episode
 # ---------------------------------------------------------------------------
+
+
+
+def _attach_eef_mat(env, obs):
+    """Expose ``controller.ee_ori_mat`` (world frame) to adapters that need it.
+
+    X-VLA's checkpoint consumes the controller's rotation matrix; deriving it
+    from ``robot0_eef_quat`` alone gives a different frame.  Attaching it here
+    keeps the model-specific part out of the loop and works for every adapter.
+    """
+
+    import numpy as np  # noqa: PLC0415 - module boundary keeps numpy lazy
+
+    try:
+        mat = env.robots[0].controller.ee_ori_mat
+    except Exception:  # pragma: no cover - non-robosuite backend
+        return obs
+    if isinstance(obs, dict):
+        obs["robot0_eef_mat"] = np.asarray(mat, dtype=np.float64).copy()
+    return obs
 
 
 def run_case(
@@ -401,6 +816,7 @@ def run_case(
         "config": config.as_dict(),
     }
     env = None
+    replay: dict[str, Any] | None = None
     recorder = None
     started = time.time()
     try:
@@ -432,15 +848,31 @@ def run_case(
         )
         env.seed(config.seed)
         env.reset()
-        obs = env.set_init_state(init_row)
-        if not isinstance(obs, Mapping):
-            obs = env.env._get_observations()  # noqa: SLF001 - LIBERO internal API
-        for _ in range(config.settle_steps):
-            obs, _, done, _ = env.step(DUMMY_ACTION)
-            if done:
-                raise RuntimeError(
-                    "task succeeded during settling (init row must not be solved)"
-                )
+        replay = _load_replay_state(config, case)
+        replay_arm_applied = 0
+        if replay is not None and config.replay_mode != "arm":
+            # Full-state replay: the dumped state already is an in-progress
+            # episode, so do not settle from the official init row.
+            obs = _apply_replay_full(env, replay)
+            if config.replay_mode == "warm":
+                # R-warm keeps the controller goal the policy had at injection
+                # (cold re-anchors it to the current pose instead).
+                _restore_controllers(env, replay)
+        else:
+            obs = env.set_init_state(init_row)
+            if not isinstance(obs, Mapping):
+                obs = env.env._get_observations()  # noqa: SLF001 - LIBERO internal API
+            for _ in range(config.settle_steps):
+                obs, _, done, _ = env.step(DUMMY_ACTION)
+                obs = _attach_eef_mat(env, obs)
+                if done:
+                    raise RuntimeError(
+                        "task succeeded during settling (init row must not be solved)"
+                    )
+            if replay is not None:
+                # Arm-only replay: keep the object layout at init, teleport the
+                # arm to its injection-time joint configuration.
+                obs, replay_arm_applied = _apply_replay_arm(env, replay)
         # Models that emit absolute end-effector poses (e.g. X-VLA) declare
         # ``control_mode = "absolute"``; the settle phase above stays in the
         # LIBERO default (relative) so the dummy action is a no-op.
@@ -484,9 +916,22 @@ def run_case(
                 "settle_steps": config.settle_steps,
             }
         )
+        if replay is not None:
+            summary["replay"] = {
+                "mode": config.replay_mode,
+                "state_path": replay["_path"],
+                "source_step": (replay.get("meta") or {}).get("step"),
+                "source_case_id": (replay.get("meta") or {}).get("case_id"),
+                "arm_joints_applied": replay_arm_applied,
+            }
 
         if policy is not None:
-            _reset_policy(policy, config.seed)
+            if replay is not None and config.replay_mode == "warm":
+                # R-warm: continue the original sampler stream instead of
+                # reseeding it like a fresh episode.
+                _restore_rng(replay, policy)
+            else:
+                _reset_policy(policy, config.seed)
         if config.video:
             from .runtime.video import AnnotatedVideoRecorder
 
@@ -571,6 +1016,7 @@ def run_case(
                     )
                 action = np.asarray(queue.pop(0), dtype=np.float64)
             obs, _, done, _ = env.step(action.tolist())
+            obs = _attach_eef_mat(env, obs)
             steps += 1
             goal_truth = injector.goal_truth()
             revoked_truth = injector.revoked_truth()
@@ -589,6 +1035,10 @@ def run_case(
                 if first_success_step is None:
                     first_success_step = steps
                 success_ever = True
+                if replay is not None and not injected:
+                    summary["stop_reason"] = "replay_success"
+                    summary["termination"] = "replay_success"
+                    break
                 if config.stop_on_success and injected:
                     summary["stop_reason"] = "success_after_injection"
                     summary["termination"] = "success_after_injection"
@@ -599,7 +1049,8 @@ def run_case(
 
             should_inject = False
             if (
-                not injected
+                replay is None
+                and not injected
                 and first_all_done is not None
                 and steps - first_all_done >= config.delay_steps
             ):
@@ -713,6 +1164,10 @@ def run_case(
                     goal_truth = injector.goal_truth()
                     revoked_truth = injector.revoked_truth()
                     post_truths.append(list(revoked_truth))
+                if config.dump_state:
+                    summary["state_dump"] = _dump_injection_state(
+                        env, injector, case, config, episode_dir, steps, injection, obs, policy
+                    )
                 emit(
                     {
                         "event": "injection",
@@ -826,7 +1281,25 @@ def run_case(
             if pending_ok
             else "neither"
         )
-        if config.static_init:
+        if replay is not None:
+            # A replay episode has no intervention of its own: it starts from a
+            # state that was perturbed by an earlier run.  "recovered" is not
+            # meaningful here, only whether the goal can be reached from it.
+            summary["relation_before"] = None
+            summary["relation_after_injection"] = None
+            summary["relation_final"] = (
+                bool(all(final_revoked)) if revoked_goal_indices else None
+            )
+            summary["recovered"] = None
+            summary["recovery"] = None
+            summary["validity"] = {"replay": True, "mode": config.replay_mode}
+            summary["case_valid"] = True
+            summary["termination"] = (
+                "replay_success"
+                if all(final_goal)
+                else summary.get("termination") or "replay_step_limit"
+            )
+        elif config.static_init:
             summary["relation_before"] = bool(all(pre_truths or []))
             summary["relation_after_injection"] = (
                 bool(injection["relation_after"]) if injection else None

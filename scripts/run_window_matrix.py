@@ -44,6 +44,8 @@ SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from libero_rollback.policies import POLICY_NAMES  # noqa: E402  (after sys.path)
+
 DEFAULT_MATRIX = (
     REPO_ROOT / "dataset" / "matrices" / "libero-rollback" / "in-execution-rollback.csv"
 )
@@ -64,6 +66,12 @@ def build_parser() -> argparse.ArgumentParser:
             "C or D matrix CSV (default: "
             "dataset/matrices/libero-rollback/in-execution-rollback.csv)"
         ),
+    )
+    parser.add_argument(
+        "--prompt-style",
+        choices=("instruction", "task_name"),
+        default="instruction",
+        help="Prompt passed to the policy: official BDDL instruction or the task name",
     )
     parser.add_argument(
         "--matrix-kind",
@@ -166,7 +174,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--video-fps", type=int, default=20)
     parser.add_argument(
         "--policy",
-        choices=("pi05", "smolvla", "openvla_oft", "none"),
+        choices=POLICY_NAMES,
         default="pi05",
         help="frozen policy adapter; 'none' runs zero actions with no model loaded",
     )
@@ -224,6 +232,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     matrix = load_window_matrix(
         args.matrix, kind=args.matrix_kind, b_matrix=args.b_matrix
     )
+    if getattr(args, "prompt_style", "instruction") == "task_name":
+        import dataclasses
+
+        _cases = [
+            dataclasses.replace(c, instruction=c.bddl_name.replace("_", " "))
+            for c in matrix.cases
+            if hasattr(c, "bddl_name")
+        ]
+        if _cases:
+            matrix = dataclasses.replace(matrix, cases=_cases)
     output = _resolve_output(args.output).resolve()
     cases = select_window_cases(
         matrix,

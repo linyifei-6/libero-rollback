@@ -104,13 +104,22 @@ class XvlaPolicy:
         self.preprocess, self.postprocess = make_pre_post_processors(
             self.policy.config,
             self.checkpoint,
-            preprocessor_overrides={"device_processor": {"device": str(self._device)}},
+            preprocessor_overrides={
+                "device_processor": {"device": str(self._device)},
+                "tokenizer_processor": {"max_length": 50},
+            },
         )
-        # LIBERO-side processors: 180 deg flip, single ImageNet pass, domain id,
-        # 20-dim proprio; the same pair `lerobot-eval` uses.
-        self.env_preprocess, self.env_postprocess = (
-            make_xvla_libero_pre_post_processors()
-        )
+        # LIBERO-side processor: only the 180 deg flip / state step, matching the
+        # official ``eval_libero.py`` (which uses PolicyProcessorPipeline([LiberoProcessorStep()])
+        # and lets the checkpoint's own preprocessor do ImageNet + domain id).
+        from lerobot.policies.xvla.processor_xvla import LiberoProcessorStep
+        from lerobot.processor.pipeline import PolicyProcessorPipeline
+
+        self.env_preprocess = PolicyProcessorPipeline(steps=[LiberoProcessorStep()])
+        _, self.env_postprocess = make_xvla_libero_pre_post_processors()
+        for _st in self.preprocess.steps:
+            if type(_st).__name__ == "XVLAAddDomainIdProcessorStep":
+                _st.domain_id = 3
         self.chunk_size = int(self.policy.config.n_action_steps)
         self.metadata = {
             "policy": "xvla",
