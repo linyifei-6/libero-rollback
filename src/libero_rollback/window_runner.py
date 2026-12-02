@@ -82,6 +82,20 @@ SCHEMA_VERSION = 2
 RULE = "-" * 78
 DUMMY_ACTION = [0.0] * 6 + [-1.0]
 
+def _attach_eef_mat(env, obs):
+    """Expose ``controller.ee_ori_mat`` for adapters that consume it (X-VLA)."""
+
+    import numpy as np
+
+    try:
+        mat = env.robots[0].controller.ee_ori_mat
+    except Exception:  # pragma: no cover
+        return obs
+    if isinstance(obs, dict):
+        obs["robot0_eef_mat"] = np.asarray(mat, dtype=np.float64).copy()
+    return obs
+
+
 #: MuJoCo joint type constants used by the joint-``s2`` progress path.
 _JNT_FREE = 0
 _JNT_SLIDE = 2
@@ -1023,6 +1037,10 @@ def run_window_case(
                 raise RuntimeError(
                     "task succeeded during settling (init row must not be solved)"
                 )
+        if getattr(policy, "control_mode", "relative") == "absolute":
+            for robot in env.robots:
+                robot.controller.use_delta = False
+        obs = _attach_eef_mat(env, obs)
 
         problem = env.env
         goal_atoms = [
@@ -1144,6 +1162,7 @@ def run_window_case(
                     )
                 action = np.asarray(queue.pop(0), dtype=np.float64)
             obs, _, done, _ = env.step(action.tolist())
+            obs = _attach_eef_mat(env, obs)
             steps += 1
             if injector is None:
                 truths = [
