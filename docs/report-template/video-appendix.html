@@ -1,0 +1,24 @@
+  <section id="videos">
+    <h2>13. 视频证据</h2>
+    <p class="small">
+      每个有效 case-run 的 S（固定 start）/ G（最短回退）/ A（主动锚点）/ I（原地交还）路线录像，
+      以及同一任务与 init 的 C0（无撤销、无回退）参考录像。卡片内数字来自
+      <code>decisions/</code> 与 <code>results/</code>，视频为相对路径；<code>preload="metadata"</code>，不自动播放。
+    </p>
+    {{VIDEO_SUMMARY_TABLE}}
+    <div class="vfilter-bar" role="group" aria-label="视频筛选">
+      {{VIDEO_FILTERS}}
+      <button class="vfilter ghost" id="vexpand" type="button">展开全部</button>
+      <button class="vfilter ghost" id="vcollapse" type="button">折叠全部</button>
+    </div>
+    <p class="small" id="vcount"></p>
+    <div class="vgrid" id="vgrid">
+      {{VIDEO_CARDS}}
+    </div>
+    <h3 id="v-audit">13.3 完整性审计</h3>
+    {{VIDEO_AUDIT_TABLE}}
+    <h3 id="v-probe">13.4 诊断视频（单独归档）</h3>
+    {{VIDEO_PROBE_TABLE}}
+    <h3 id="v-missing">13.5 未录制清单</h3>
+    {{VIDEO_MISSING_TABLE}}
+  </section>
