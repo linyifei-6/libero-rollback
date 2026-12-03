@@ -22,6 +22,8 @@ The module needs numpy (runtime extra) but never imports torch or LIBERO.
 
 from __future__ import annotations
 
+import os
+
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -318,6 +320,13 @@ class BInjector:
         self._last_before: dict[str, Any] | None = None
         self._last_applied: list[dict[str, Any]] = []
         self._last_kind: str | None = None
+        self.pending_indices: list[int] = []
+        self._pending_repairs: list[dict[str, Any]] = []
+
+    def set_pending_indices(self, indices: Sequence[int]) -> None:
+        """Goal atoms that must stay true across the injection (e.g. l10 s2)."""
+
+        self.pending_indices = [int(index) for index in indices]
 
     # -- construction -----------------------------------------------------
 
@@ -456,6 +465,19 @@ class BInjector:
             region: self._region_center(region) for region in self.region_centers
         }
         pre_goal_state = self._pre_goal_state() if self.case.target == "pre" else []
+        self._pending_pre_pose: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        self._pending_pre_center: dict[str, np.ndarray] = {}
+        for _idx in self.pending_indices:
+            if _idx >= len(self.goal_atoms):
+                continue
+            _atom = self.goal_atoms[_idx]
+            if str(_atom[0]).lower() not in ("in", "on") or len(_atom) < 3:
+                continue
+            _bid = _find_body_id(self.model, str(_atom[1]))
+            _fj = _free_joint(self.model, _bid) if _bid is not None else None
+            if _fj is not None:
+                self._pending_pre_pose[str(_atom[1])] = _free_qpos(self.sim, _fj)
+                self._pending_pre_center[str(_atom[2])] = self._region_center(str(_atom[2]))
         before = {
             "goal": self.goal_truth(),
             "revoked": self.revoked_truth(),
@@ -507,6 +529,7 @@ class BInjector:
 
         if pre_goal_state and spec.kind in ("init", "translation"):
             self._carry_pre_goal_objects(pre_goal_state)
+        self._pending_repairs = self._repair_pending_goals(before["goal"])
         self._last_before = before
         self._last_applied = applied
         self._last_kind = spec.kind
@@ -569,7 +592,65 @@ class BInjector:
         result["restorable"], result["restore_probe"] = self._restorable_probe(
             before["snapshots"], after
         )
+        result["pending_repair"] = list(self._pending_repairs)
         return result
+
+    def _repair_pending_goals(self, before_goal: Sequence[bool]) -> list[dict[str, Any]]:
+        """Put objects back inside their container when the injection broke a
+        pending goal (l10 t033 s2: opening the drawer can push the bowl out)."""
+
+        repairs: list[dict[str, Any]] = []
+        goal = self.goal_truth()
+        for index in self.pending_indices:
+            if index >= len(before_goal) or not before_goal[index]:
+                continue
+            if index < len(goal) and goal[index]:
+                continue
+            atom = self.goal_atoms[index]
+            moved = self._repair_pending_atom(atom)
+            if moved is None:
+                continue
+            repairs.append({"goal_index": index, "atom": list(atom), **moved})
+            goal = self.goal_truth()
+        return repairs
+
+    def _repair_pending_atom(self, atom: Sequence[Any]) -> dict[str, Any] | None:
+        predicate = str(atom[0]).lower()
+        if predicate not in ("in", "on") or len(atom) < 3:
+            return None
+        name = str(atom[1])
+        region = str(atom[2])
+        body_id = _find_body_id(self.model, name)
+        if body_id is None:
+            return None
+        free_joint = _free_joint(self.model, body_id)
+        if free_joint is None:
+            return None
+        center = self._region_center(region)
+        candidates: list[tuple[np.ndarray, np.ndarray, str]] = []
+        if name in self._pending_pre_pose and region in self._pending_pre_center:
+            pre_pos, pre_quat = self._pending_pre_pose[name]
+            delta = self._region_center(region) - self._pending_pre_center[region]
+            candidates.append((pre_pos + delta, pre_quat, "container_relative"))
+        if name in self._pending_pre_pose:
+            pos, quat = self._pending_pre_pose[name]
+            candidates.append((pos, quat, "pre_injection_pose"))
+        for dz, dx in ((0.03, 0.0), (0.06, 0.0), (0.03, 0.03), (0.03, -0.03)):
+            position = center + np.array([dx, 0.0, dz], dtype=np.float64)
+            candidates.append((position, np.array([1.0, 0.0, 0.0, 0.0]), "region_center"))
+        for position, quat, mode in candidates:
+            _set_free_qpos(self.sim, free_joint, position, quat)
+            self._forward()
+            if os.environ.get("RB_REPAIR_DEBUG"):
+                print("repair", name, region, mode, np.round(position, 3).tolist(), bool(self.problem._eval_predicate(atom)), flush=True)
+            if bool(self.problem._eval_predicate(atom)):
+                return {
+                    "object": name,
+                    "region": region,
+                    "position": [round(float(v), 6) for v in position],
+                    "mode": mode,
+                }
+        return None
 
     def _apply_static_target(self) -> list[dict[str, Any]]:
         """Write the exact target state captured from the rollback injection."""

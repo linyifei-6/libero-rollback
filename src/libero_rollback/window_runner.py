@@ -1091,6 +1091,7 @@ def run_window_case(
             ]
             summary["revoked_goal_indices"] = revoked_goal_indices
             summary["pending_goal_indices"] = pending_goal_indices
+            injector.set_pending_indices(pending_goal_indices)
             for name, target in injector.targets.items():
                 if target.body_id is None:
                     raise RuntimeError(f"cannot resolve revoked object body: {name}")

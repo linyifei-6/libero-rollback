@@ -896,6 +896,7 @@ def run_case(
         ]
         summary["revoked_goal_indices"] = revoked_goal_indices
         summary["pending_goal_indices"] = pending_goal_indices
+        injector.set_pending_indices(pending_goal_indices)
         injector.static_init = config.static_init
         if config.static_targets:
             targets = json.loads(Path(config.static_targets).read_text(encoding="utf-8"))
