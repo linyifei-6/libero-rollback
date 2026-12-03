@@ -1365,12 +1365,25 @@ def run_case(
                 and bool(all(final_revoked))
                 and bool(all(final_goal))
             )
+            # The injection must not break a *pending* goal (l10 t033 s2:
+            # opening the drawer can also push the bowl out).
+            _gb = (injection or {}).get("goal_before") or []
+            _ga = (injection or {}).get("goal_after") or []
+            _pending_ok = True
+            if _gb and _ga:
+                for _idx in pending_goal_indices:
+                    if _idx < len(_gb) and _gb[_idx] and (
+                        _idx >= len(_ga) or not _ga[_idx]
+                    ):
+                        _pending_ok = False
+                        break
             perturbed_ok = (
                 case.level != "C0"
                 and summary["validity"]["completed_relation_true_before_intervention"]
                 and summary["validity"]["all_revoked_false_after_intervention"]
                 and summary["validity"]["no_object_penetration"]
                 and summary["validity"]["zero_velocity_after_intervention"]
+                and _pending_ok
                 and (
                     case.target != "pre"
                     or bool(summary["validity"]["goal_preserved_after_pre"])

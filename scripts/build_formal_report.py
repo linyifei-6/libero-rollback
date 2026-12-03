@@ -62,10 +62,37 @@ def is_mixed_case(row: dict) -> bool:
     return target == "both" and case_id.startswith("b-goal-t030-")
 
 
+def pending_broken(row: dict) -> bool:
+    """Injection invalidated a pending goal that was true before it.
+
+    For l10 t033 ``s2`` cases the injection only moves the drawer joint but can
+    also break ``(in bowl drawer)``; such an episode is not a valid swap-in for
+    the pending goal.  C0 control cases are exempt (no injection).
+    """
+
+    if str(row.get("level", "")).upper() == "C0":
+        return False
+    injection = row.get("injection") or {}
+    before = injection.get("goal_before")
+    after = injection.get("goal_after")
+    if not before or not after:
+        return False
+    pending = row.get("pending_goal_indices") or []
+    for idx in pending:
+        if idx < len(before) and before[idx] and (idx >= len(after) or not after[idx]):
+            return True
+    return False
+
+
 def summarise(episodes: dict[str, dict]) -> dict:
     n = len(episodes)
     trigger = sum(1 for row in episodes.values() if row.get("trigger_reached") is True)
-    valid = [row for row in episodes.values() if row.get("case_valid") is True]
+    pending_bad = [row for row in episodes.values() if pending_broken(row)]
+    valid = [
+        row
+        for row in episodes.values()
+        if row.get("case_valid") is True and not pending_broken(row)
+    ]
     rollback = [row for row in valid if str(row.get("level", "")).upper() != "C0"]
     # C0 baseline must NOT be filtered by case_valid: a C0 that never solves the
     # task has case_valid=False, and filtering would turn the baseline into a
@@ -83,6 +110,7 @@ def summarise(episodes: dict[str, dict]) -> dict:
     succeeded_strict = sum(1 for row in strict if row.get("success") is True)
     return {
         "n": n,
+        "pending_broken": len(pending_bad),
         "trigger": trigger,
         "valid": len(valid),
         "rollback": len(rollback),
