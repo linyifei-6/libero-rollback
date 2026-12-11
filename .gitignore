@@ -33,4 +33,18 @@ runs/
 # Imported experiment artifacts (data/reports, not source)
 experiments/runs/
 experiments/analysis/
+
+# ReAnchor source modules are code; retain the other locally excluded experiment data.
+!experiments/
+experiments/*
+!experiments/reanchor/
+!experiments/reanchor/**
+experiments/reanchor/**/__pycache__/
+experiments/reanchor/**/*.pyc
+!experiments/edge_perception/
+!experiments/edge_perception/**
+experiments/edge_perception/**/__pycache__/
+experiments/edge_perception/**/*.pyc
+# test artifacts of the baseline stay local
+experiments/edge_perception/runs/
 reports/

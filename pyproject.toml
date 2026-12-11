@@ -23,6 +23,7 @@ runtime = [
   "Pillow>=10",
 ]
 dev = [
+  "Pillow>=10",
   "pytest>=8,<9",
   "ruff>=0.8,<1",
   # numpy is not needed by the static layer; it is installed in dev so the

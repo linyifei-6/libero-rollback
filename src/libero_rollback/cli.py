@@ -188,10 +188,76 @@ def _add_run_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--max-trigger-wait", type=int, default=60)
     parser.add_argument("--repair-window", type=int, default=600)
     parser.add_argument("--stop-on-recovery", action=argparse.BooleanOptionalAction, default=False)
-    parser.add_argument("--stop-on-success-after-injection", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument(
+        "--stop-on-success-after-injection",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+    )
     parser.add_argument("--recovery-confirm-steps", type=int, default=1)
     parser.add_argument("--video", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--video-fps", type=int, default=20)
+    parser.add_argument(
+        "--dump-observations",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help=(
+            "write per-step robot state (joints/EEF/gripper/action) to "
+            "observations.jsonl; additive, existing artifacts unchanged"
+        ),
+    )
+    parser.add_argument(
+        "--dump-images",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help=(
+            "with --dump-observations, also write raw agentview/wrist frames "
+            "(works with --no-video; the annotated video is a composite)"
+        ),
+    )
+    parser.add_argument(
+        "--dump-ground-truth",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help=(
+            "write ground_truth.jsonl (simulator object poses + camera params "
+            "for offline perception scoring; never fed to the model)"
+        ),
+    )
+    parser.add_argument(
+        "--gt-mask-stride",
+        type=int,
+        default=10,
+        help="with --dump-ground-truth, sample a body-ID mask every Nth step",
+    )
+    parser.add_argument(
+        "--perception-confirm-steps",
+        type=int,
+        default=3,
+        help="consecutive perception-positive frames before truth flips true",
+    )
+    parser.add_argument(
+        "--perception-truth",
+        default=None,
+        help="JSON from scripts/predict_goal_truth.py; overrides goal truth",
+    )
+    parser.add_argument(
+        "--dump-image-format",
+        default="jpg",
+        choices=("jpg", "png"),
+        help="format for dumped observation frames",
+    )
+    parser.add_argument(
+        "--dump-image-quality",
+        type=int,
+        default=95,
+        help="JPEG quality for dumped frames",
+    )
+    parser.add_argument(
+        "--dump-depth",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="write per-step agent-view depth maps (with --dump-observations)",
+    )
     parser.add_argument("--libero-home", default=None)
     parser.add_argument("--libero-python", default=None)
     parser.add_argument("--resume", action=argparse.BooleanOptionalAction, default=True)
@@ -250,6 +316,15 @@ def cmd_run(args: argparse.Namespace) -> int:
         recovery_confirm_steps=int(args.recovery_confirm_steps),
         video=args.video,
         video_fps=args.video_fps,
+        dump_observations=bool(getattr(args, "dump_observations", False)),
+        dump_images=bool(getattr(args, "dump_images", True)),
+        dump_ground_truth=bool(getattr(args, "dump_ground_truth", False)),
+        gt_mask_stride=int(getattr(args, "gt_mask_stride", 10)),
+        dump_depth=bool(getattr(args, "dump_depth", False)),
+        dump_image_format=str(getattr(args, "dump_image_format", "jpg")),
+        dump_image_quality=int(getattr(args, "dump_image_quality", 95)),
+        perception_truth=getattr(args, "perception_truth", None),
+        perception_confirm_steps=int(getattr(args, "perception_confirm_steps", 3)),
         policy=args.model,
         libero_home=args.libero_home,
         libero_python=args.libero_python,

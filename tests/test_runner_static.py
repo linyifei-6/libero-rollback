@@ -301,6 +301,11 @@ class _FakeInjector:
             data=types.SimpleNamespace(body_xpos=[[0.0, 0.0, 0.0]])
         )
 
+    def set_pending_indices(self, indices):
+        """Runner contract: goal atoms still required after the revocation."""
+
+        self.pending_goal_indices = list(indices)
+
     def goal_truth(self):
         return [self.world.steps >= 3]
 

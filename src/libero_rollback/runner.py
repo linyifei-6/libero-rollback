@@ -73,6 +73,19 @@ class RunConfig:
     #: ``docs/ablation-design.md``).  ``replay_mode`` selects full-state replay
     #: (``cold``) or robot-arm-only replay (``arm``).
     dump_state: bool = False
+    #: Additive observation artifacts (docs/observation-log.md).  All default
+    #: off so existing runs and schemas stay unchanged.
+    dump_observations: bool = False
+    dump_images: bool = True
+    dump_ground_truth: bool = False
+    gt_mask_stride: int = 10
+    dump_depth: bool = False
+    dump_image_format: str = "jpg"
+    dump_image_quality: int = 95
+    #: Optional perception-truth JSON (scripts/predict_goal_truth.py output) that
+    #: replaces the simulator goal truth with a confirmed model estimate.
+    perception_truth: str | None = None
+    perception_confirm_steps: int = 3
     replay_state: str | None = None
     replay_mode: str = "cold"
     #: Stop a rollback episode as soon as the goal is true again after injection.
@@ -102,6 +115,15 @@ class RunConfig:
             "static_init": self.static_init,
             "static_targets": self.static_targets,
             "dump_state": self.dump_state,
+            "dump_observations": self.dump_observations,
+            "dump_images": self.dump_images,
+            "dump_ground_truth": self.dump_ground_truth,
+            "gt_mask_stride": self.gt_mask_stride,
+            "dump_depth": self.dump_depth,
+            "dump_image_format": self.dump_image_format,
+            "dump_image_quality": self.dump_image_quality,
+            "perception_truth": self.perception_truth,
+            "perception_confirm_steps": self.perception_confirm_steps,
             "replay_state": self.replay_state,
             "replay_mode": self.replay_mode,
             "stop_on_success": self.stop_on_success,
@@ -743,12 +765,68 @@ def _attach_eef_mat(env, obs):
     return obs
 
 
+def _metric_depth(sim, depth):
+    """Convert a robosuite depth render into metric depth (metres)."""
+
+    import numpy as np  # noqa: PLC0415 - module boundary keeps numpy lazy
+    from robosuite.utils.camera_utils import get_real_depth_map
+
+    return get_real_depth_map(sim, np.asarray(depth, dtype=np.float64))
+
+
+class _DepthObsLog:
+    """Wrap an ``ObservationLog`` and attach a per-step metric depth map.
+
+    The wrapper keeps the ``ObservationLog`` API (``log`` / ``injection`` /
+    ``close`` / counters), so enabling ``--dump-depth`` does not change any
+    other call site.  Depth failures are reported once and then ignored: depth
+    is optional evidence, never a run blocker.
+    """
+
+    def __init__(self, log, depth_dir, episode_dir, provider) -> None:
+        self._log = log
+        self._depth_dir = Path(depth_dir)
+        self._episode_dir = Path(episode_dir)
+        self._provider = provider
+
+    def __getattr__(self, name):
+        return getattr(self._log, name)
+
+    def log(self, **kwargs) -> None:
+        relative = None
+        try:
+            depth = self._provider()
+            if depth is not None:
+                import numpy as np  # noqa: PLC0415 - lazy runtime extra
+                from PIL import Image  # noqa: PLC0415 - lazy runtime extra
+
+                phase = str(kwargs.get("phase", "step"))
+                step = int(kwargs.get("step", 0))
+                path = self._depth_dir / f"{phase}-{step:06d}.png"
+                array = np.clip(np.asarray(depth, dtype=np.float32), 0.0, 6.5)
+                Image.fromarray((array * 10000.0).astype(np.uint16)).save(path)
+                relative = str(path.relative_to(self._episode_dir))
+        except Exception as exc:  # noqa: BLE001 - depth is optional evidence
+            if not getattr(self, "_warned", False):
+                self._warned = True
+                import sys  # noqa: PLC0415 - only needed on failure
+
+                print(f"[depth] disabled: {exc!r}", file=sys.stderr)
+            relative = None
+        extra = dict(kwargs.pop("extra", None) or {})
+        if relative is not None:
+            extra["depth"] = relative
+            extra["depth_scale"] = 10000
+        self._log.log(**({"extra": extra} if extra else {}), **kwargs)
+
+
 def run_case(
     *,
     case: BCase,
     config: RunConfig,
     policy,
     output: str | Path,
+    evaluation_observer=None,
 ) -> dict[str, Any]:
     """Run one case; always writes ``summary.json`` (also on failure).
 
@@ -760,6 +838,51 @@ def run_case(
     episode_dir.mkdir(parents=True, exist_ok=True)
     trace_path = episode_dir / "trace.jsonl"
     trace = trace_path.open("w", encoding="utf-8")
+
+    obs_log = None
+    if config.dump_observations:
+        from .runtime.observations import ObservationLog
+
+        obs_log = ObservationLog(
+            episode_dir / "observations.jsonl",
+            case_id=case.case_id,
+            seed=config.seed,
+            level=case.level,
+            param=case.param,
+            video_fps=config.video_fps if config.video else None,
+            camera=config.camera,
+            images_dir=(episode_dir / "observations-frames"
+                        if config.dump_images else None),
+            image_format=config.dump_image_format,
+            image_quality=config.dump_image_quality,
+        )
+        if config.dump_depth:
+            depth_dir = episode_dir / "observations-depth"
+            depth_dir.mkdir(parents=True, exist_ok=True)
+            obs_log = _DepthObsLog(
+                obs_log,
+                depth_dir,
+                episode_dir,
+                lambda: _metric_depth(
+                    env.env.sim,
+                    env.env.sim.render(
+                        width=int(config.camera),
+                        height=int(config.camera),
+                        camera_name="agentview",
+                        depth=True,
+                    )[1],
+                ),
+            )
+
+    def log_init(obs: Mapping[str, Any], replay_mode: str | None) -> None:
+        if obs_log is not None:
+            obs_log.log(
+                phase="init",
+                step=0,
+                obs=obs,
+                action=None,
+                extra={"replay_mode": replay_mode},
+            )
 
     def emit(event: Mapping[str, Any]) -> None:
         trace.write(
@@ -818,6 +941,7 @@ def run_case(
     env = None
     replay: dict[str, Any] | None = None
     recorder = None
+    gt_log = None
     started = time.time()
     try:
         import numpy as np
@@ -848,6 +972,162 @@ def run_case(
         )
         env.seed(config.seed)
         env.reset()
+        cameras: dict[str, dict[str, Any]] = {}
+        if (config.dump_ground_truth or config.dump_observations) and hasattr(
+            env.env, "sim"
+        ):
+            sim = env.env.sim
+            for camera_name in ("agentview", "robot0_eye_in_hand"):
+                camera_id = int(sim.model.camera_name2id(camera_name))
+                cameras[camera_name] = {
+                    "pos": [float(value) for value in sim.data.cam_xpos[camera_id]],
+                    "mat": [
+                        float(value)
+                        for value in sim.data.cam_xmat[camera_id].reshape(-1)
+                    ],
+                    "fovy": float(sim.model.cam_fovy[camera_id]),
+                    "width": int(config.camera),
+                    "height": int(config.camera),
+                }
+            if config.dump_observations and cameras:
+                (episode_dir / "camera.json").write_text(
+                    json.dumps(
+                        {"schema_version": 1, "cameras": cameras},
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
+        mask_dir = None
+        if config.dump_ground_truth:
+            from .runtime.ground_truth import GroundTruthLog
+
+            sim = env.env.sim
+            if config.gt_mask_stride > 0:
+                mask_dir = episode_dir / "masks"
+                mask_dir.mkdir(parents=True, exist_ok=True)
+            gt_log = GroundTruthLog(
+                episode_dir / "ground_truth.jsonl",
+                case_id=case.case_id,
+                seed=config.seed,
+                cameras=cameras,
+                body_names=[str(name) for name in sim.model.body_names],
+                image_width=int(config.camera),
+                image_height=int(config.camera),
+                mask_stride=int(config.gt_mask_stride),
+            )
+
+        truth_source = None
+
+        def log_gt(phase, step, goal_truth=None, revoked_truth=None) -> None:
+            if truth_source is not None:
+                truth_source.set_context(phase, step)
+            if gt_log is None:
+                return
+            sim = env.env.sim
+            objects = {
+                str(name): sim.data.body_xpos[index]
+                for index, name in enumerate(sim.model.body_names)
+            }
+            boxes = None
+            mask_file = None
+            try:
+                seg = np.asarray(
+                    sim.render(
+                        width=int(config.camera),
+                        height=int(config.camera),
+                        camera_name="agentview",
+                        segmentation=True,
+                    )
+                )[::-1]
+                geom_body = np.asarray(sim.model.geom_bodyid)
+                body_of_pixel = geom_body[
+                    np.clip(seg[..., 1], 0, len(geom_body) - 1)
+                ]
+                boxes = {}
+                for body_id in np.unique(body_of_pixel):
+                    if int(body_id) == 0:
+                        continue
+                    ys, xs = np.nonzero(body_of_pixel == body_id)
+                    if len(xs) == 0:
+                        continue
+                    boxes[str(sim.model.body_names[int(body_id)])] = [
+                        float(xs.min()),
+                        float(ys.min()),
+                        float(xs.max()),
+                        float(ys.max()),
+                    ]
+                if (
+                    mask_dir is not None
+                    and config.gt_mask_stride > 0
+                    and step % config.gt_mask_stride == 0
+                ):
+                    from PIL import Image
+
+                    mask_path = mask_dir / f"{step:06d}-{phase}.png"
+                    Image.fromarray(body_of_pixel.astype(np.uint16)).save(mask_path)
+                    mask_file = str(mask_path.relative_to(episode_dir))
+            except Exception:  # noqa: BLE001 - GT boxes/masks are optional evidence
+                boxes = None
+                mask_file = None
+            atoms = None
+            try:
+                problem = env.env
+                atoms = [
+                    {
+                        "atom": [str(token) for token in atom],
+                        "truth": bool(problem._eval_predicate(tuple(atom))),
+                    }
+                    for atom in (problem.parsed_problem.get("goal_state") or [])
+                ]
+            except Exception:  # noqa: BLE001
+                atoms = None
+            grasp_truth = None
+            try:
+                contact = sim.data.contact
+                geom_body = np.asarray(sim.model.geom_bodyid)
+                gripper_bodies = {
+                    index
+                    for index, name in enumerate(sim.model.body_names)
+                    if str(name).startswith(("gripper0_", "robot0_"))
+                }
+                gripper_joints = [
+                    joint
+                    for joint, name in enumerate(sim.model.joint_names)
+                    if "gripper" in str(name).lower()
+                ]
+                aperture = sum(
+                    abs(float(sim.data.qpos[int(sim.model.jnt_qposadr[joint])]))
+                    for joint in gripper_joints
+                )
+                touched = set()
+                for geom1, geom2 in zip(contact.geom1, contact.geom2):
+                    body1 = int(geom_body[int(geom1)])
+                    body2 = int(geom_body[int(geom2)])
+                    if body1 in gripper_bodies and body2 not in gripper_bodies:
+                        touched.add(body2)
+                    if body2 in gripper_bodies and body1 not in gripper_bodies:
+                        touched.add(body1)
+                grasp_truth = {
+                    str(name): bool(index in touched and aperture < 0.03)
+                    for index, name in enumerate(sim.model.body_names)
+                    if index not in gripper_bodies
+                    and not str(name).startswith(("mount0_", "world", "table", "floor"))
+                }
+            except Exception:  # noqa: BLE001 - contact truth is optional evidence
+                grasp_truth = None
+            gt_log.log(
+                step=step,
+                phase=phase,
+                objects=objects,
+                boxes=boxes,
+                mask_file=mask_file,
+                atoms=atoms,
+                grasp_truth=grasp_truth,
+                goal_truth=goal_truth,
+                revoked_truth=revoked_truth,
+            )
+
         replay = _load_replay_state(config, case)
         replay_arm_applied = 0
         if replay is not None and config.replay_mode != "arm":
@@ -858,13 +1138,27 @@ def run_case(
                 # R-warm keeps the controller goal the policy had at injection
                 # (cold re-anchors it to the current pose instead).
                 _restore_controllers(env, replay)
+            obs = _attach_eef_mat(env, obs)
+            log_init(obs, config.replay_mode)
+            log_gt("init", 0)
         else:
             obs = env.set_init_state(init_row)
             if not isinstance(obs, Mapping):
                 obs = env.env._get_observations()  # noqa: SLF001 - LIBERO internal API
-            for _ in range(config.settle_steps):
+            obs = _attach_eef_mat(env, obs)
+            log_init(obs, "init_row")
+            log_gt("init", 0)
+            for settle_index in range(config.settle_steps):
                 obs, _, done, _ = env.step(DUMMY_ACTION)
                 obs = _attach_eef_mat(env, obs)
+                if obs_log is not None:
+                    obs_log.log(
+                        phase="init_settle",
+                        step=0,
+                        obs=obs,
+                        action=DUMMY_ACTION,
+                        extra={"settle_index": settle_index},
+                    )
                 if done:
                     raise RuntimeError(
                         "task succeeded during settling (init row must not be solved)"
@@ -873,6 +1167,8 @@ def run_case(
                 # Arm-only replay: keep the object layout at init, teleport the
                 # arm to its injection-time joint configuration.
                 obs, replay_arm_applied = _apply_replay_arm(env, replay)
+                obs = _attach_eef_mat(env, obs)
+                log_init(obs, "arm")
         # Models that emit absolute end-effector poses (e.g. X-VLA) declare
         # ``control_mode = "absolute"``; the settle phase above stays in the
         # LIBERO default (relative) so the dummy action is a no-op.
@@ -885,9 +1181,25 @@ def run_case(
             tuple(atom) for atom in (problem.parsed_problem.get("goal_state") or [])
         ]
         summary["goal_atoms"] = [list(atom) for atom in goal_atoms]
+        configure_goal_order = getattr(policy, "configure_goal_order", None)
+        if configure_goal_order is not None:
+            configure_goal_order(goal_atoms)
         if not goal_atoms:
             raise RuntimeError("empty native goal state")
         injector = BInjector(env, case, goal_atoms)
+        if config.perception_truth:
+            from .runtime.perception_truth import PerceptionTruth
+
+            truth_source = PerceptionTruth(
+                config.perception_truth, config.perception_confirm_steps
+            )
+
+            original_goal_truth = injector.goal_truth
+
+            def _goal_truth() -> list[bool]:
+                return truth_source.goal_truth(original_goal_truth)
+
+            injector.goal_truth = _goal_truth
         revoked_goal_indices = sorted(
             {idx for idx in getattr(injector, "goal_atom_index", ()) if idx >= 0}
         )
@@ -968,10 +1280,39 @@ def run_case(
             injected = True
             pre_truths = list(injector.revoked_truth())
             post_truths = []
+            if obs_log is not None:
+                injection_frame = recorder.frames if recorder is not None else None
+                obs = env.regenerate_obs_from_state(env.get_sim_state())
+                obs = _attach_eef_mat(env, obs)
+                obs_log.injection(step=0, injection=injection,
+                                  video_frame=injection_frame)
+                obs_log.log(
+                    phase="injection",
+                    step=0,
+                    obs=obs,
+                    video_frame=injection_frame,
+                    goal_truth=injector.goal_truth(),
+                    revoked_truth=injector.revoked_truth(),
+                    injected=True,
+                    extra={"static_init": True},
+                )
+            log_gt("injection", 0, injector.goal_truth(), injector.revoked_truth())
             if config.settle_after_injection:
-                for _ in range(max(0, int(config.settle_after_injection))):
+                for settle_index in range(max(0, int(config.settle_after_injection))):
                     obs, _, done, _ = env.step(DUMMY_ACTION)
+                    obs = _attach_eef_mat(env, obs)
                     steps += 1
+                    if obs_log is not None:
+                        obs_log.log(
+                            phase="settle_after_injection",
+                            step=steps,
+                            obs=obs,
+                            action=DUMMY_ACTION,
+                            goal_truth=injector.goal_truth(),
+                            revoked_truth=injector.revoked_truth(),
+                            injected=True,
+                            extra={"settle_index": settle_index},
+                        )
                 injection = injector.revalidate(obs.get("robot0_gripper_qpos"))
                 injection["static_init"] = True
             total_budget = steps + config.max_steps
@@ -1021,7 +1362,29 @@ def run_case(
             steps += 1
             goal_truth = injector.goal_truth()
             revoked_truth = injector.revoked_truth()
+            if evaluation_observer is not None:
+                evaluation_observer(steps, obs, goal_truth, False)
             all_done = bool(all(goal_truth))
+            if obs_log is not None:
+                obs_log.log(
+                    phase="repair" if injected else "rollout",
+                    step=steps,
+                    obs=obs,
+                    action=action,
+                    video_frame=(
+                        recorder.frames if recorder is not None else None
+                    ),
+                    goal_truth=goal_truth,
+                    revoked_truth=revoked_truth,
+                    all_done=all_done,
+                    injected=injected,
+                )
+            log_gt(
+                "repair" if injected else "rollout",
+                steps,
+                goal_truth,
+                revoked_truth,
+            )
             if all(goal_truth):
                 if first_all_done is None:
                     first_all_done = steps
@@ -1086,7 +1449,7 @@ def run_case(
                         success=False,
                         title=f"B matrix | {case.case_id}",
                         policy_label=f"frozen {config.policy}",
-                        controller_label="pure policy",
+                        controller_label=getattr(policy, "video_controller_label", "pure policy"),
                     )
                 injection = injector.inject(obs.get("robot0_gripper_qpos"))
                 injection_step = steps
@@ -1130,14 +1493,50 @@ def run_case(
                         ],
                         highlight=(255, 150, 110),
                     )
+                if obs_log is not None:
+                    obs_log.injection(
+                        step=steps, injection=injection,
+                        video_frame=injection_frame,
+                    )
                 queue.clear()
                 obs = env.regenerate_obs_from_state(env.get_sim_state())
+                obs = _attach_eef_mat(env, obs)
+                if obs_log is not None:
+                    obs_log.log(
+                        phase="injection",
+                        step=steps,
+                        obs=obs,
+                        video_frame=injection_frame,
+                        goal_truth=injector.goal_truth(),
+                        revoked_truth=injector.revoked_truth(),
+                        injected=True,
+                    )
+                log_gt(
+                    "injection", steps,
+                    injector.goal_truth(), injector.revoked_truth(),
+                )
+                if evaluation_observer is not None:
+                    evaluation_observer(steps, obs, injector.goal_truth(), True)
                 settle_steps = max(0, int(config.settle_after_injection))
                 if settle_steps:
                     immediate = dict(injection)
                     for settle_i in range(settle_steps):
                         obs, _, done, _ = env.step(DUMMY_ACTION)
                         steps += 1
+                        if obs_log is not None:
+                            obs_log.log(
+                                phase="settle_after_injection",
+                                step=steps,
+                                obs=obs,
+                                action=DUMMY_ACTION,
+                                video_frame=(
+                                    recorder.frames if recorder is not None else None
+                                ),
+                                goal_truth=injector.goal_truth(),
+                                revoked_truth=injector.revoked_truth(),
+                                injected=True,
+                                extra={"settle_index": settle_i},
+                            )
                         if recorder is not None:
                             recorder.step(
                                 obs["agentview_image"],
@@ -1221,7 +1620,7 @@ def run_case(
                     success=bool(all(goal_truth)),
                     title=f"B matrix | {case.case_id}",
                     policy_label=f"frozen {config.policy}",
-                    controller_label="pure policy",
+                    controller_label=getattr(policy, "video_controller_label", "pure policy"),
                 )
 
             if injected:
@@ -1469,6 +1868,30 @@ def run_case(
         summary["elapsed_s"] = round(time.time() - started, 2)
         try:
             trace.close()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if gt_log is not None:
+                gt_log.close()
+                summary["ground_truth"] = {
+                    "path": str(episode_dir / "ground_truth.jsonl"),
+                    "schema_version": gt_log.schema_version,
+                    "rows": gt_log.rows,
+                }
+                gt_log = None
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if obs_log is not None:
+                obs_log.close()
+                summary["observations"] = {
+                    "path": str(episode_dir / "observations.jsonl"),
+                    "schema_version": obs_log.schema_version,
+                    "rows": obs_log.rows,
+                    "injections": obs_log.injections,
+                    "images": obs_log.images,
+                }
+                obs_log = None
         except Exception:  # noqa: BLE001
             pass
         try:

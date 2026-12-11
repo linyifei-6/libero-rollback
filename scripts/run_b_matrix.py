@@ -92,6 +92,62 @@ def build_parser() -> argparse.ArgumentParser:
         help="write the post-injection simulator state (state/injection.npz) for replay",
     )
     parser.add_argument(
+        "--dump-observations",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help=(
+            "write per-step robot state (joints/EEF/gripper/action) to "
+            "observations.jsonl; additive"
+        ),
+    )
+    parser.add_argument(
+        "--dump-images",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="with --dump-observations, also write raw agentview/wrist frames",
+    )
+    parser.add_argument(
+        "--dump-ground-truth",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="write ground_truth.jsonl (simulator object poses + camera params)",
+    )
+    parser.add_argument(
+        "--gt-mask-stride",
+        type=int,
+        default=10,
+        help="with --dump-ground-truth, sample a body-ID mask every Nth step",
+    )
+    parser.add_argument(
+        "--perception-confirm-steps",
+        type=int,
+        default=3,
+        help="consecutive perception-positive frames before truth flips true",
+    )
+    parser.add_argument(
+        "--perception-truth",
+        default=None,
+        help="JSON from scripts/predict_goal_truth.py; overrides goal truth",
+    )
+    parser.add_argument(
+        "--dump-image-format",
+        default="jpg",
+        choices=("jpg", "png"),
+        help="format for dumped observation frames",
+    )
+    parser.add_argument(
+        "--dump-image-quality",
+        type=int,
+        default=95,
+        help="JPEG quality for dumped frames",
+    )
+    parser.add_argument(
+        "--dump-depth",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="write per-step agent-view depth maps (with --dump-observations)",
+    )
+    parser.add_argument(
         "--replay-state",
         type=Path,
         default=None,
@@ -250,6 +306,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         static_init=bool(args.static_init),
         static_targets=str(args.static_targets) if args.static_targets else None,
         dump_state=bool(args.dump_state),
+        dump_observations=bool(getattr(args, "dump_observations", False)),
+        dump_images=bool(getattr(args, "dump_images", True)),
+        dump_ground_truth=bool(getattr(args, "dump_ground_truth", False)),
+        gt_mask_stride=int(getattr(args, "gt_mask_stride", 10)),
+        dump_depth=bool(getattr(args, "dump_depth", False)),
+        dump_image_format=str(getattr(args, "dump_image_format", "jpg")),
+        dump_image_quality=int(getattr(args, "dump_image_quality", 95)),
+        perception_truth=getattr(args, "perception_truth", None),
+        perception_confirm_steps=int(getattr(args, "perception_confirm_steps", 3)),
         replay_state=str(args.replay_state) if args.replay_state else None,
         replay_mode=str(args.replay_mode),
         stop_on_success=bool(args.stop_on_success_after_injection),

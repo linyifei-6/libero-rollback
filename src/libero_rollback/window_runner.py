@@ -902,7 +902,8 @@ class WindowMonitor:
 
 
 def run_window_case(
-    *, case: WindowCase, config: WindowRunConfig, policy, output: str | Path
+    *, case: WindowCase, config: WindowRunConfig, policy, output: str | Path,
+    evaluation_observer=None,
 ) -> dict[str, Any]:
     """Run one C/D case; always writes ``summary.json`` (also on failure)."""
 
@@ -1047,6 +1048,9 @@ def run_window_case(
             tuple(atom) for atom in (problem.parsed_problem.get("goal_state") or [])
         ]
         summary["goal_atoms"] = [list(atom) for atom in goal_atoms]
+        configure_goal_order = getattr(policy, "configure_goal_order", None)
+        if configure_goal_order is not None:
+            configure_goal_order(goal_atoms)
         if not goal_atoms:
             raise RuntimeError("empty native goal state")
         dynamic_indices = dynamic_s1_indices(goal_atoms)
@@ -1165,6 +1169,9 @@ def run_window_case(
             obs, _, done, _ = env.step(action.tolist())
             obs = _attach_eef_mat(env, obs)
             steps += 1
+            if evaluation_observer is not None:
+                observed_goals = [bool(problem._eval_predicate(atom)) for atom in goal_atoms]
+                evaluation_observer(steps, obs, observed_goals, False)
             if injector is None:
                 truths = [
                     bool(problem._eval_predicate(goal_atoms[index]))  # noqa: SLF001
@@ -1385,6 +1392,8 @@ def run_window_case(
                         )
                     queue.clear()
                     obs = env.regenerate_obs_from_state(env.get_sim_state())
+                    if evaluation_observer is not None:
+                        evaluation_observer(steps, obs, injector.goal_truth(), True)
                     s2_after = monitor.progress_snapshot()
                     s2_undisturbed_flag, s2_displacement = s2_undisturbed(
                         s2_before, s2_after

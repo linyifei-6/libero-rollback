@@ -1,0 +1,57 @@
+# LIBERO 40-task test-set object labels.
+#
+# Source: bddl_files/{libero_goal,libero_object,libero_spatial,libero_10}/*.bddl
+# (10 tasks per suite, 40 total).  Parsed from the (:objects ...) and
+# (:fixtures ...) blocks; occurrence = number of tasks containing the type.
+#
+# Instance names in BDDL carry a numeric suffix (e.g. ``moka_pot_1``); the class
+# is the type on the right-hand side (``moka_pot``).  Simulator body names start
+# with the instance name (e.g. ``moka_pot_1_main``), so the mapping is
+# "longest instance prefix -> type".
+#
+# ``background_only`` types are scene surfaces; they are not positive detection
+# classes for fine-tuning but are kept here so the label generator can exclude
+# them explicitly.
+
+version: 1
+source: libero_40_tasks
+
+classes:
+  - {id: 0,  name: akita_black_bowl,             kind: object,   tasks: 21}
+  - {id: 1,  name: alphabet_soup,                kind: object,   tasks: 9}
+  - {id: 2,  name: basket,                       kind: object,   tasks: 13}
+  - {id: 3,  name: bbq_sauce,                    kind: object,   tasks: 6}
+  - {id: 4,  name: black_book,                   kind: object,   tasks: 1}
+  - {id: 5,  name: butter,                       kind: object,   tasks: 8}
+  - {id: 6,  name: chefmate_8_frypan,            kind: object,   tasks: 1}
+  - {id: 7,  name: chocolate_pudding,            kind: object,   tasks: 7}
+  - {id: 8,  name: cookies,                      kind: object,   tasks: 10}
+  - {id: 9,  name: cream_cheese,                 kind: object,   tasks: 19}
+  - {id: 10, name: glazed_rim_porcelain_ramekin, kind: object,   tasks: 10}
+  - {id: 11, name: ketchup,                      kind: object,   tasks: 9}
+  - {id: 12, name: milk,                         kind: object,   tasks: 8}
+  - {id: 13, name: moka_pot,                     kind: object,   tasks: 2}
+  - {id: 14, name: orange_juice,                 kind: object,   tasks: 8}
+  - {id: 15, name: plate,                        kind: object,   tasks: 22}
+  - {id: 16, name: porcelain_mug,                kind: object,   tasks: 3}
+  - {id: 17, name: red_coffee_mug,               kind: object,   tasks: 2}
+  - {id: 18, name: salad_dressing,               kind: object,   tasks: 6}
+  - {id: 19, name: tomato_sauce,                 kind: object,   tasks: 9}
+  - {id: 20, name: white_yellow_mug,             kind: object,   tasks: 3}
+  - {id: 21, name: wine_bottle,                  kind: object,   tasks: 11}
+  - {id: 22, name: desk_caddy,                   kind: fixture,  tasks: 1}
+  - {id: 23, name: flat_stove,                   kind: fixture,  tasks: 22}
+  - {id: 24, name: microwave,                    kind: fixture,  tasks: 1}
+  - {id: 25, name: white_cabinet,                kind: fixture,  tasks: 1}
+  - {id: 26, name: wooden_cabinet,               kind: fixture,  tasks: 20}
+
+background_only:
+  - floor
+  - kitchen_table
+  - living_room_table
+  - study_table
+  - table
+  - wine_rack
+
+# Auxiliary scene parts (drawer fronts, stove burner/knob) are covered by their
+# parent fixture class (wooden_cabinet / flat_stove) and are not separate classes.
