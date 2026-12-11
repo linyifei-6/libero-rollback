@@ -11,6 +11,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
+matplotlib.rcParams["font.sans-serif"] = ["Noto Sans CJK JP", "DejaVu Sans"]
+matplotlib.rcParams["axes.unicode_minus"] = False
+
 SUITES = ("goal", "object", "spatial", "l10")
 LABELS = {"goal": "LIBERO-Goal", "object": "LIBERO-Object",
           "spatial": "LIBERO-Spatial", "l10": "LIBERO-10"}
